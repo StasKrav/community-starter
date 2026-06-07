@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Community — закрытое сообщество</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+  window.COMMUNITY_CONFIG = {
+    name: 'Разработка',
+    tagline: 'закрытое сообщество',
+    accentColor: '#d96c4a',
+    logoType: 'default',
+    memberLabel: 'Участник',
+    postTypes: [
+      { value: 'text', label: 'Пост', icon: 'fa-solid fa-pen' },
+      { value: 'photo', label: 'Фото', icon: 'fa-solid fa-image' },
+      { value: 'video', label: 'Видео', icon: 'fa-solid fa-video' },
+      { value: 'audio', label: 'Аудио', icon: 'fa-solid fa-music' }
+    ]
+  };
+</script>
+
+<script src="/js/app.js"></script>
+</body>
+</html>

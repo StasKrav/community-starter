@@ -1,0 +1,74 @@
+// server/upload.js
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+const sharp = require('sharp');
+
+const uploadDir = path.join(__dirname, '../uploads');
+
+// Настройка хранилища
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    let subfolder = 'others';
+    if (file.mimetype.startsWith('image/')) subfolder = 'images';
+    else if (file.mimetype.startsWith('video/')) subfolder = 'videos';
+    else if (file.mimetype === 'audio/mpeg') subfolder = 'audio';
+    
+    const targetDir = path.join(uploadDir, subfolder);
+    if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true });
+    cb(null, targetDir);
+  },
+  filename: (req, file, cb) => {
+    const uniqueName = Date.now() + '-' + Math.random().toString(36).substring(2, 10);
+    const ext = path.extname(file.originalname);
+    cb(null, uniqueName + ext);
+  }
+});
+
+// Фильтр файлов
+const fileFilter = (req, file, cb) => {
+  const allowedTypes = [
+    'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+    'video/mp4', 'video/webm',
+    'audio/mpeg'
+  ];
+  
+  if (allowedTypes.includes(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error('Неподдерживаемый тип файла'), false);
+  }
+};
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50 MB
+  fileFilter
+});
+
+// Middleware для обработки медиа (опционально: сжатие изображений)
+async function processImage(req, res, next) {
+  if (!req.file || !req.file.mimetype.startsWith('image/')) {
+    return next();
+  }
+  
+  const imagePath = req.file.path;
+  const processedPath = imagePath.replace(/\.\w+$/, '_compressed.jpg');
+  
+  try {
+    await sharp(imagePath)
+      .resize(1200, 1200, { fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 80 })
+      .toFile(processedPath);
+    
+    // Заменяем файл на сжатый
+    fs.unlinkSync(imagePath);
+    fs.renameSync(processedPath, imagePath);
+  } catch (err) {
+    console.error('Ошибка сжатия:', err);
+  }
+  
+  next();
+}
+
+module.exports = { upload, processImage };
