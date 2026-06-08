@@ -11,6 +11,7 @@ const postRoutes = require('./routes/posts');
 const userRoutes = require('./routes/users');
 const inviteRoutes = require('./routes/invites');
 const uploadRoutes = require('./routes/upload');
+const adminRoutes = require('./routes/admin');  // ← переместил выше
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -31,14 +32,16 @@ if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 // Инициализация БД
 initDB();
 
-// API маршруты
+// API маршруты (ВСЕ должны быть ДО обработчика *)
 app.use('/api/auth', authRoutes);
 app.use('/api/posts', postRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/invites', inviteRoutes);
 app.use('/api/upload', uploadRoutes);
+app.use('/api/admin', adminRoutes);  // ← переместил сюда
 
 // Все остальные маршруты -> index.html (SPA)
+// ЭТОТ ОБРАБОТЧИК ДОЛЖЕН БЫТЬ ПОСЛЕДНИМ!
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '../client/index.html'));
 });
@@ -47,4 +50,3 @@ app.listen(PORT, () => {
   console.log(`🚀 Сервер запущен: http://localhost:${PORT}`);
   console.log(`📁 Загрузки: ${uploadsDir}`);
 });
-
