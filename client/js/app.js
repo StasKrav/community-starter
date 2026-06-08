@@ -3,6 +3,7 @@ let token = null;
 let posts = [];
 let currentFeedFilter = null;
 let searchActiveTab = 'posts';
+let currentPostId = null;
 
 
 // Функция для безопасного декодирования строк с кириллицей
@@ -428,12 +429,74 @@ function renderMainApp(container) {
       </div>
       <div class="menu-overlay" id="menuOverlay"></div>
     </div>
+
+    <!-- Модалка редактирования поста -->
+    <div class="modal" id="editPostModal">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Редактировать пост</h3>
+          <button class="modal-close-btn" id="closeEditModalBtn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+        <div class="form-group">
+          <label>Заголовок</label>
+          <input id="editPostTitle" placeholder="Заголовок">
+        </div>
+        <div class="form-group">
+          <label>Текст</label>
+          <textarea id="editPostContent" rows="4" placeholder="Содержание..."></textarea>
+        </div>
+        <div class="form-group">
+          <label>Теги (через запятую)</label>
+          <input id="editPostTags" placeholder="#теги, #через, #запятую">
+        </div>
+        <div class="modal-buttons">
+          <button class="btn-secondary" id="cancelEditBtn">Отмена</button>
+          <button class="btn-primary" id="saveEditBtn">Сохранить</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Модалка комментариев -->
+    <div class="modal" id="commentsModal">
+      <div class="modal-card modal-comments">
+        <div class="modal-header">
+          <h3>Комментарии <span id="commentsCount">0</span></h3>
+          <button class="modal-close-btn" id="closeCommentsModalBtn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+        <div id="commentsList" class="comments-list"></div>
+        <div class="add-comment">
+          <textarea id="newCommentText" rows="2" placeholder="Написать комментарий..."></textarea>
+          <button id="addCommentBtn" class="btn-primary">Отправить</button>
+        </div>
+      </div>
+    </div>
   `;
   
   loadFeed();
   attachEvents();
   renderProfileScreen();
 }
+
+function showEditPostModal(post) {
+  document.getElementById('editPostTitle').value = post.title || '';
+  document.getElementById('editPostContent').value = post.content || '';
+  document.getElementById('editPostTags').value = (post.tags || '').replace(/,/g, ', ');
+  
+  const modal = document.getElementById('editPostModal');
+  modal.style.display = 'flex';
+  modal.dataset.postId = post.id;
+}
+
 
 async function loadFeed() {
   try {
@@ -472,9 +535,13 @@ function renderFeed() {
       ${post.content ? `<p class="post-content">${escapeHtml(post.content)}</p>` : ''}
       ${renderMedia(post)}
       ${post.tags ? `<div class="post-tags">${post.tags.split(',').map(t => `<span class="tag">${escapeHtml(t.trim())}</span>`).join('')}</div>` : ''}
-      <div class="post-actions">
+
+      
         <button class="like-btn ${post.is_liked ? 'liked' : ''}" data-post-id="${post.id}">
           <i class="fa-${post.is_liked ? 'solid' : 'regular'} fa-heart"></i> ${post.likes || 0}
+        </button>
+        <button class="comment-btn" data-post-id="${post.id}">
+          <i class="fa-regular fa-comment"></i> ${post.comments_count || 0}
         </button>
       </div>
     </div>
@@ -497,6 +564,15 @@ function renderFeed() {
       } catch (error) {
         showNotification('Ошибка');
       }
+    };
+  });
+
+  // Привязываем обработчики комментариев ПОСЛЕ рендера
+  document.querySelectorAll('.comment-btn').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const postId = btn.dataset.postId;
+      showCommentsModal(postId);
     };
   });
 
@@ -730,16 +806,56 @@ async function renderProfileTabContent() {
         content.innerHTML = '<div class="empty-state">У вас пока нет постов</div>';
         return;
       }
+      
       content.innerHTML = userPosts.map(post => `
-        <div class="my-post-card">
-          <div class="my-post-title">${escapeHtml(post.title || 'Без заголовка')}</div>
+        <div class="my-post-card" data-post-id="${post.id}">
+          <div class="my-post-header">
+            <span class="badge-type">${getPostTypeLabel(post.type)}</span>
+            <div class="my-post-actions">
+              <button class="edit-my-post" data-post-id="${post.id}">
+                <i class="fa-regular fa-pen-to-square"></i> Редактировать
+              </button>
+              <button class="delete-my-post" data-post-id="${post.id}">
+                <i class="fa-regular fa-trash-can"></i> Удалить
+              </button>
+            </div>
+          </div>
+          ${post.title ? `<div class="my-post-title">${escapeHtml(post.title)}</div>` : ''}
           <div class="my-post-meta">${formatDate(post.created_at)}</div>
-          <div class="my-post-desc">${escapeHtml((post.content || '').substring(0, 150))}${(post.content || '').length > 150 ? '...' : ''}</div>
+          ${post.content ? `<div class="my-post-desc">${escapeHtml(post.content.substring(0, 150))}${post.content.length > 150 ? '...' : ''}</div>` : ''}
+          ${post.media_url ? `<div class="my-post-media">${renderMedia(post)}</div>` : ''}
+          <div class="my-post-stats">
+            <span><i class="fa-regular fa-heart"></i> ${post.likes || 0}</span>
+            <span><i class="fa-regular fa-comment"></i> ${post.comments_count || 0}</span>
+          </div>
         </div>
       `).join('');
+      
+      // Обработчики для кнопок в профиле
+      document.querySelectorAll('.edit-my-post').forEach(btn => {
+        btn.onclick = () => {
+          const postId = btn.dataset.postId;
+          const post = userPosts.find(p => p.id === postId);
+          showEditPostModal(post);
+        };
+      });
+      
+      document.querySelectorAll('.delete-my-post').forEach(btn => {
+        btn.onclick = async () => {
+          const postId = btn.dataset.postId;
+          if (confirm('Удалить пост? Это действие нельзя отменить.')) {
+            await API.request(`/posts/${postId}`, { method: 'DELETE' });
+            await loadFeed();
+            renderProfileScreen(); // Обновляем профиль
+            showNotification('Пост удалён', 'success');
+          }
+        };
+      });
+      
     } catch (error) {
       content.innerHTML = '<div class="empty-state">Ошибка загрузки</div>';
     }
+  
   } else if (profileActiveTab === 'invites') {
     try {
       const stats = await API.getInviteStats();
@@ -1061,6 +1177,137 @@ function attachEvents() {
       performSearch();
     };
   });
+
+  document.getElementById('saveEditBtn').onclick = async () => {
+    const modal = document.getElementById('editPostModal');
+    const postId = modal.dataset.postId;
+    
+    const title = document.getElementById('editPostTitle').value;
+    const content = document.getElementById('editPostContent').value;
+    const tags = document.getElementById('editPostTags').value;
+    
+    try {
+      await API.request(`/posts/${postId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ title, content, tags })
+      });
+      modal.style.display = 'none';
+      await loadFeed();
+      renderProfileScreen();
+      showNotification('Пост обновлён', 'success');
+    } catch (error) {
+      showNotification(error.message, 'error');
+    }
+  };
+  
+  document.getElementById('closeEditModalBtn').onclick = () => {
+    document.getElementById('editPostModal').style.display = 'none';
+  };
+  document.getElementById('cancelEditBtn').onclick = () => {
+    document.getElementById('editPostModal').style.display = 'none';
+  };
+  
+
+  // Редактирование поста
+  document.querySelectorAll('.edit-post-btn').forEach(btn => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      const postId = btn.dataset.postId;
+      const post = posts.find(p => p.id === postId);
+      if (!post) return;
+      
+      document.getElementById('editPostTitle').value = post.title || '';
+      document.getElementById('editPostContent').value = post.content || '';
+      document.getElementById('editPostTags').value = (post.tags || '').join(', ');
+      
+      const editModal = document.getElementById('editPostModal');
+      editModal.style.display = 'flex';
+      editModal.dataset.postId = postId;
+    };
+  });
+  
+  // Сохранение редактирования
+  document.getElementById('saveEditBtn').onclick = async () => {
+    const editModal = document.getElementById('editPostModal');
+    const postId = editModal.dataset.postId;
+    
+    const title = document.getElementById('editPostTitle').value;
+    const content = document.getElementById('editPostContent').value;
+    const tags = document.getElementById('editPostTags').value;
+    
+    try {
+      await API.request(`/posts/${postId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ title, content, tags })
+      });
+      editModal.style.display = 'none';
+      await loadFeed();
+      showNotification('Пост обновлён', 'success');
+    } catch (error) {
+      showNotification(error.message, 'error');
+    }
+  };
+  
+  // Закрытие модалки редактирования
+  document.getElementById('closeEditModalBtn').onclick = () => {
+    document.getElementById('editPostModal').style.display = 'none';
+  };
+  document.getElementById('cancelEditBtn').onclick = () => {
+    document.getElementById('editPostModal').style.display = 'none';
+  };
+  
+  // Удаление поста
+  document.querySelectorAll('.delete-post-btn').forEach(btn => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      if (!confirm('Удалить пост? Это действие нельзя отменить.')) return;
+      
+      const postId = btn.dataset.postId;
+      try {
+        await API.request(`/posts/${postId}`, { method: 'DELETE' });
+        await loadFeed();
+        showNotification('Пост удалён', 'success');
+      } catch (error) {
+        showNotification(error.message, 'error');
+      }
+    };
+  });
+
+  // Кнопка комментариев в ленте
+  document.querySelectorAll('.comment-btn').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const postId = btn.dataset.postId;
+      showCommentsModal(postId);
+    };
+  });
+  
+  // Закрытие модалки комментариев
+  document.getElementById('closeCommentsModalBtn').onclick = () => {
+    document.getElementById('commentsModal').style.display = 'none';
+  };
+  
+  // Добавление комментария
+  document.getElementById('addCommentBtn').onclick = addComment;
+  
+  // Enter для отправки комментария
+  document.getElementById('newCommentText')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.ctrlKey) {
+      e.preventDefault();
+      addComment();
+    }
+  });
+
+  // Делегирование для кнопок комментариев (на случай динамически добавленных элементов)
+  document.getElementById('feedList')?.addEventListener('click', (e) => {
+    const commentBtn = e.target.closest('.comment-btn');
+    if (commentBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const postId = commentBtn.dataset.postId;
+      showCommentsModal(postId);
+    }
+  });
   
   // ========== МОДАЛЬНОЕ ОКНО СОЗДАНИЯ ПОСТА ==========
   const fab = document.getElementById('fabBtn');
@@ -1356,6 +1603,78 @@ function attachEvents() {
       }
     };
   });
+}
+
+async function showCommentsModal(postId) {
+  currentPostId = postId;
+  const modal = document.getElementById('commentsModal');
+  const commentsList = document.getElementById('commentsList');
+  const commentsCount = document.getElementById('commentsCount');
+  
+  modal.style.display = 'flex';
+  
+  // Загружаем комментарии
+  try {
+    const comments = await API.request(`/comments/post/${postId}`);
+    commentsCount.textContent = comments.length;
+    
+    if (comments.length === 0) {
+      commentsList.innerHTML = '<div class="empty-comments">Пока нет комментариев. Будьте первым!</div>';
+    } else {
+      commentsList.innerHTML = comments.map(comment => `
+        <div class="comment-item" data-comment-id="${comment.id}">
+          <div class="comment-avatar">${(comment.author_name || 'U')[0]}</div>
+          <div class="comment-content">
+            <div class="comment-author">
+              ${escapeHtml(comment.author_name)}
+              <span class="comment-date">${formatDate(comment.created_at)}</span>
+            </div>
+            <div class="comment-text">${escapeHtml(comment.content)}</div>
+          </div>
+          ${currentUser && (comment.user_id === currentUser.id || currentUser.role === 'admin') ? `
+            <button class="delete-comment-btn" data-comment-id="${comment.id}">
+              <i class="fa-regular fa-trash-can"></i>
+            </button>
+          ` : ''}
+        </div>
+      `).join('');
+    }
+    
+    // Обработчики удаления комментариев
+    document.querySelectorAll('.delete-comment-btn').forEach(btn => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        if (!confirm('Удалить комментарий?')) return;
+        const commentId = btn.dataset.commentId;
+        await API.request(`/comments/${commentId}`, { method: 'DELETE' });
+        await showCommentsModal(postId);
+        await loadFeed(); // Обновляем счётчик в ленте
+      };
+    });
+  } catch (error) {
+    commentsList.innerHTML = '<div class="error-comments">Ошибка загрузки комментариев</div>';
+  }
+}
+
+async function addComment() {
+  const content = document.getElementById('newCommentText').value.trim();
+  if (!content) {
+    showNotification('Введите текст комментария', 'error');
+    return;
+  }
+  
+  try {
+    await API.request('/comments', {
+      method: 'POST',
+      body: JSON.stringify({ post_id: currentPostId, content })
+    });
+    document.getElementById('newCommentText').value = '';
+    await showCommentsModal(currentPostId);
+    await loadFeed(); // Обновляем счётчик в ленте
+    showNotification('Комментарий добавлен', 'success');
+  } catch (error) {
+    showNotification(error.message, 'error');
+  }
 }
 
 function resetPostForm() {

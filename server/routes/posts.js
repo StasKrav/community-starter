@@ -208,3 +208,46 @@ router.get('/search/all', optionalAuthMiddleware, (req, res) => {
     })
     .catch(err => res.status(500).json({ error: err.message }));
 });
+
+// Редактировать пост
+router.put('/:id', authMiddleware, (req, res) => {
+  const { id } = req.params;
+  const { title, content, tags } = req.body;
+  
+  db.get("SELECT user_id FROM posts WHERE id = ? AND status = 'active'", [id], (err, post) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!post) return res.status(404).json({ error: 'Пост не найден' });
+    if (post.user_id !== req.userId && req.userRole !== 'admin') {
+      return res.status(403).json({ error: 'Нет прав для редактирования' });
+    }
+    
+    const tagsStr = tags ? (Array.isArray(tags) ? tags.join(',') : tags) : null;
+    
+    db.run(
+      `UPDATE posts SET title = ?, content = ?, tags = ?, updated_at = ? WHERE id = ?`,
+      [title || '', content || '', tagsStr, Date.now(), id],
+      function(err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ success: true });
+      }
+    );
+  });
+});
+
+// Удалить пост (мягкое удаление)
+router.delete('/:id', authMiddleware, (req, res) => {
+  const { id } = req.params;
+  
+  db.get("SELECT user_id FROM posts WHERE id = ?", [id], (err, post) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!post) return res.status(404).json({ error: 'Пост не найден' });
+    if (post.user_id !== req.userId && req.userRole !== 'admin') {
+      return res.status(403).json({ error: 'Нет прав для удаления' });
+    }
+    
+    db.run(`UPDATE posts SET status = 'deleted' WHERE id = ?`, [id], function(err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ success: true });
+    });
+  });
+});

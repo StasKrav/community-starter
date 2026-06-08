@@ -1395,3 +1395,353 @@ textarea {
 .menu-item[data-action="logout"]:hover svg {
   transform: translateX(2px);
 }
+
+/* ========== КНОПКИ ДЕЙСТВИЙ С ПОСТАМИ ========== */
+.post-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-light);
+}
+
+.edit-post-btn,
+.delete-post-btn,
+.like-btn,
+.comment-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 30px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  color: var(--text-secondary);
+}
+
+/* Кнопка редактирования */
+.edit-post-btn {
+  background: rgba(90, 103, 216, 0.1);
+  color: #5a67d8;
+}
+
+.edit-post-btn:hover {
+  background: #5a67d8;
+  color: white;
+  transform: translateY(-2px);
+}
+
+.edit-post-btn:active {
+  transform: translateY(0);
+}
+
+/* Кнопка удаления */
+.delete-post-btn {
+  background: rgba(231, 76, 60, 0.1);
+  color: #e74c3c;
+}
+
+.delete-post-btn:hover {
+  background: #e74c3c;
+  color: white;
+  transform: translateY(-2px);
+}
+
+.delete-post-btn:active {
+  transform: translateY(0);
+}
+
+/* Кнопка лайка */
+.like-btn {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.like-btn:hover {
+  background: rgba(231, 76, 60, 0.15);
+  color: #e74c3c;
+}
+
+.like-btn.liked {
+  background: rgba(231, 76, 60, 0.15);
+  color: #e74c3c;
+}
+
+.like-btn.liked:hover {
+  background: #e74c3c;
+  color: white;
+}
+
+/* Кнопка комментариев */
+.comment-btn {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.comment-btn:hover {
+  background: rgba(90, 103, 216, 0.15);
+  color: #5a67d8;
+}
+
+/* Иконки в кнопках */
+.edit-post-btn i,
+.delete-post-btn i,
+.like-btn i,
+.comment-btn i {
+  font-size: 13px;
+}
+
+/* Для мобильных устройств */
+@media (max-width: 480px) {
+  .post-actions {
+    gap: 8px;
+  }
+  
+  .edit-post-btn,
+  .delete-post-btn,
+  .like-btn,
+  .comment-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  
+  .edit-post-btn span,
+  .delete-post-btn span,
+  .like-btn span,
+  .comment-btn span {
+    display: none; /* Скрываем текст на мобильных, оставляем только иконки */
+  }
+  
+  .edit-post-btn i,
+  .delete-post-btn i,
+  .like-btn i,
+  .comment-btn i {
+    font-size: 14px;
+    margin: 0;
+  }
+  
+  .edit-post-btn,
+  .delete-post-btn,
+  .like-btn,
+  .comment-btn {
+    padding: 8px 12px;
+  }
+}
+
+/* Анимация нажатия */
+.edit-post-btn:active,
+.delete-post-btn:active,
+.like-btn:active,
+.comment-btn:active {
+  transform: scale(0.96);
+}
+
+/* Разделитель между группами кнопок */
+.post-actions-group {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Для десктопа — показываем полные кнопки */
+@media (min-width: 481px) {
+  .edit-post-btn span,
+  .delete-post-btn span,
+  .like-btn span,
+  .comment-btn span {
+    display: inline;
+  }
+}
+
+/* Карточка поста в профиле */
+.my-post-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-light);
+  border-radius: 20px;
+  padding: 18px;
+  margin-bottom: 16px;
+  transition: all 0.2s;
+}
+
+.my-post-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.my-post-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.my-post-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.edit-my-post,
+.delete-my-post {
+  background: none;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 30px;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s;
+}
+
+.edit-my-post {
+  background: rgba(90, 103, 216, 0.1);
+  color: #5a67d8;
+}
+
+.edit-my-post:hover {
+  background: #5a67d8;
+  color: white;
+}
+
+.delete-my-post {
+  background: rgba(231, 76, 60, 0.1);
+  color: #e74c3c;
+}
+
+.delete-my-post:hover {
+  background: #e74c3c;
+  color: white;
+}
+
+.my-post-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.my-post-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+
+.my-post-desc {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  margin-bottom: 12px;
+}
+
+.my-post-media {
+  margin: 12px 0;
+}
+
+.my-post-stats {
+  display: flex;
+  gap: 16px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-light);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.my-post-stats i {
+  margin-right: 4px;
+}
+
+/* Комментарии */
+.comments-list {
+  max-height: 400px;
+  overflow-y: auto;
+  margin-bottom: 20px;
+}
+
+.comment-item {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.comment-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.comment-content {
+  flex: 1;
+}
+
+.comment-author {
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.comment-date {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-left: 8px;
+  font-weight: normal;
+}
+
+.comment-text {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.delete-comment-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-secondary);
+  padding: 4px 8px;
+  border-radius: 20px;
+  height: 32px;
+}
+
+.delete-comment-btn:hover {
+  background: #ffe6e6;
+  color: #e74c3c;
+}
+
+.add-comment {
+  padding-top: 16px;
+  border-top: 1px solid var(--border-light);
+}
+
+.add-comment textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 16px;
+  resize: vertical;
+  margin-bottom: 12px;
+}
+
+.empty-comments {
+  text-align: center;
+  padding: 40px;
+  color: var(--text-secondary);
+}
+
+.modal-comments {
+  max-width: 500px;
+  width: 90%;
+}

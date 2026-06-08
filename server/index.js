@@ -11,7 +11,8 @@ const postRoutes = require('./routes/posts');
 const userRoutes = require('./routes/users');
 const inviteRoutes = require('./routes/invites');
 const uploadRoutes = require('./routes/upload');
-const adminRoutes = require('./routes/admin');  // ← переместил выше
+const adminRoutes = require('./routes/admin');
+const commentRoutes = require('./routes/comments');  // ← добавьте импорт сюда
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -38,10 +39,10 @@ app.use('/api/posts', postRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/invites', inviteRoutes);
 app.use('/api/upload', uploadRoutes);
-app.use('/api/admin', adminRoutes);  // ← переместил сюда
+app.use('/api/admin', adminRoutes);
+app.use('/api/comments', commentRoutes);  // ← добавьте сюда, ДО app.get('*')
 
 // Все остальные маршруты -> index.html (SPA)
-// ЭТОТ ОБРАБОТЧИК ДОЛЖЕН БЫТЬ ПОСЛЕДНИМ!
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '../client/index.html'));
 });
