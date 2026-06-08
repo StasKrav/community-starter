@@ -1745,3 +1745,67 @@ textarea {
   max-width: 500px;
   width: 90%;
 }
+
+/* Кастомный дропдаун */
+.custom-select {
+  position: relative;
+  flex: 1;
+}
+
+.custom-select-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-light);
+  border-radius: 40px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.custom-select-trigger .dropdown-arrow {
+  margin-left: auto;
+  transition: transform 0.2s;
+}
+
+.custom-select-trigger.open .dropdown-arrow {
+  transform: rotate(180deg);
+}
+
+.custom-select-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: var(--card-bg);
+  border: 1px solid var(--border-light);
+  border-radius: 16px;
+  margin-top: 4px;
+  z-index: 100;
+  overflow: hidden;
+}
+
+.custom-select-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.custom-select-option:hover {
+  background: var(--bg-body);
+}
+
+.custom-select-option.selected {
+  background: var(--accent);
+  color: white;
+}
+
+.custom-select-option.selected svg {
+  stroke: white;
+}

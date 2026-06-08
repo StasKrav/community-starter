@@ -302,13 +302,58 @@ function renderMainApp(container) {
             
             <!-- Расширенные фильтры -->
             <div class="search-filters">
-              <select id="searchTypeFilter" class="search-filter-select">
-                <option value="all">Все типы</option>
-                <option value="text">📝 Посты</option>
-                <option value="photo">📷 Фото</option>
-                <option value="video">🎬 Видео</option>
-                <option value="audio">🎵 Аудио</option>
-              </select>
+              <div class="custom-select" id="typeFilterSelect">
+                <button class="custom-select-trigger" id="typeFilterTrigger">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                  </svg>
+                  <span>Все типы</span>
+                  <svg class="dropdown-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </button>
+                <div class="custom-select-dropdown" id="typeFilterDropdown" style="display: none;">
+                  <div class="custom-select-option" data-value="all">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="3"/>
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                    </svg>
+                    <span>Все типы</span>
+                  </div>
+                  <div class="custom-select-option" data-value="text">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
+                    </svg>
+                    <span>Посты</span>
+                  </div>
+                  <div class="custom-select-option" data-value="photo">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="2" y="2" width="20" height="20" rx="2" ry="2"/>
+                      <circle cx="8.5" cy="8.5" r="2.5"/>
+                      <path d="M21 15l-5-4-3 3-4-4-5 5"/>
+                    </svg>
+                    <span>Фото</span>
+                  </div>
+                  <div class="custom-select-option" data-value="video">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="2" y="4" width="20" height="16" rx="2"/>
+                      <path d="M10 8l6 4-6 4V8z"/>
+                    </svg>
+                    <span>Видео</span>
+                  </div>
+                  <div class="custom-select-option" data-value="audio">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M9 18V5l12-2v13"/>
+                      <circle cx="6" cy="18" r="3"/>
+                      <circle cx="18" cy="16" r="3"/>
+                    </svg>
+                    <span>Аудио</span>
+                  </div>
+                </div>
+              </div>
+              <input type="hidden" id="searchTypeFilter" value="all">
+            </div>
               
               <select id="searchCategoryFilter" class="search-filter-select">
                 <option value="all">Посты + Люди</option>
@@ -1561,6 +1606,50 @@ function attachEvents() {
         }
       };
     }
+  }
+
+  // В attachEvents() добавьте
+  const typeTrigger = document.getElementById('typeFilterTrigger');
+  const typeDropdown = document.getElementById('typeFilterDropdown');
+  const typeFilterInput = document.getElementById('searchTypeFilter');
+  
+  if (typeTrigger && typeDropdown) {
+    typeTrigger.onclick = (e) => {
+      e.stopPropagation();
+      const isOpen = typeDropdown.style.display === 'block';
+      typeDropdown.style.display = isOpen ? 'none' : 'block';
+      typeTrigger.classList.toggle('open', !isOpen);
+    };
+    
+    document.querySelectorAll('.custom-select-option').forEach(opt => {
+      opt.onclick = () => {
+        const value = opt.dataset.value;
+        const label = opt.querySelector('span').textContent;
+        const svgClone = opt.querySelector('svg').cloneNode(true);
+        
+        // Обновляем триггер
+        typeTrigger.innerHTML = '';
+        typeTrigger.appendChild(svgClone);
+        typeTrigger.appendChild(document.createTextNode(' ' + label));
+        typeTrigger.appendChild(document.querySelector('.dropdown-arrow')?.cloneNode(true) || '');
+        
+        // Обновляем значение
+        typeFilterInput.value = value;
+        
+        // Закрываем дропдаун
+        typeDropdown.style.display = 'none';
+        typeTrigger.classList.remove('open');
+        
+        // Запускаем поиск
+        performSearch();
+      };
+    });
+    
+    // Закрытие при клике вне
+    document.addEventListener('click', () => {
+      typeDropdown.style.display = 'none';
+      typeTrigger.classList.remove('open');
+    });
   }
   
   // ========== ГАМБУРГЕР МЕНЮ ==========
