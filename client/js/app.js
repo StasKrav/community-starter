@@ -2,6 +2,37 @@ let currentUser = null;
 let token = null;
 let posts = [];
 let currentFeedFilter = null;
+let searchActiveTab = 'posts';
+
+
+// Функция для безопасного декодирования строк с кириллицей
+function safeDecodeURI(str) {
+  if (!str) return '';
+  try {
+    return decodeURIComponent(str);
+  } catch (e) {
+    return str;
+  }
+}
+
+// Функция обрезания строк с поддержкой юникода
+function truncateUnicode(str, maxLen = 40, suffix = '...') {
+  if (!str) return '';
+  const chars = Array.from(str); // Правильно считает эмодзи и кириллицу
+  if (chars.length <= maxLen) return str;
+  
+  const lastDot = str.lastIndexOf('.');
+  if (lastDot > 0 && lastDot > maxLen - 10) {
+    const ext = str.slice(lastDot);
+    const base = str.slice(0, lastDot);
+    const baseChars = Array.from(base);
+    const truncatedBase = baseChars.slice(0, maxLen - ext.length - suffix.length).join('');
+    return truncatedBase + suffix + ext;
+  }
+  
+  return chars.slice(0, maxLen - suffix.length).join('') + suffix;
+}
+
 
 const API = {
   async request(endpoint, options = {}) {
@@ -33,10 +64,10 @@ const API = {
     return this.request('/posts');
   },
   
-  createPost(type, title, content, media_url, media_type, tags) {
+  createPost(type, title, content, media_url, media_type, tags, original_filename) {
     return this.request('/posts', {
       method: 'POST',
-      body: JSON.stringify({ type, title, content, media_url, media_type, tags })
+      body: JSON.stringify({ type, title, content, media_url, media_type, tags, original_filename })
     });
   },
   
@@ -76,7 +107,24 @@ const API = {
   
   getUser(userId) {
     return this.request(`/users/${userId}`);
-  }
+  },
+  
+  // Поиск постов с фильтрами
+  searchPosts(query, filters = {}) {
+    const params = new URLSearchParams({ q: query, ...filters });
+    return this.request(`/posts/search?${params.toString()}`);
+  },
+  
+  // Универсальный поиск
+  searchAll(query) {
+    return this.request(`/posts/search/all?q=${encodeURIComponent(query)}`);
+  },
+  
+  // Поиск пользователей (уже есть, но можно расширить)
+  searchUsers(query, filters = {}) {
+    const params = new URLSearchParams({ q: query, ...filters });
+    return this.request(`/users/search/query?${params.toString()}`);
+  },
 };
 
 function formatDate(timestamp) {
@@ -230,19 +278,50 @@ function renderMainApp(container) {
           <div class="filters-bar">
             ${COMMUNITY_CONFIG.postTypes.map(type => `
               <button class="filter-badge" data-type="${type.value}">
-                <i class="${type.icon}"></i> <span>${type.label}</span>
+                ${type.icon}
+                <span>${type.label}</span>
               </button>
             `).join('')}
-            <button class="reset-filter" id="resetFilterBtn"><i class="fa-solid fa-times"></i> всё</button>
+            <button class="reset-filter" id="resetFilterBtn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 6L6 18M6 6l12 12"/>
+              </svg>
+              всё
+            </button>
           </div>
           <div id="feedList" class="feed-list"></div>
         </div>
+ 
         <div class="screen" id="searchScreen">
           <div class="search-container">
             <div class="search-input-wrapper">
-              <input type="text" id="searchInput" placeholder="Поиск пользователей...">
+              <input type="text" id="searchInput" placeholder="Поиск по постам и пользователям...">
               <button id="searchBtn"><i class="fa-solid fa-search"></i></button>
             </div>
+            
+            <!-- Расширенные фильтры -->
+            <div class="search-filters">
+              <select id="searchTypeFilter" class="search-filter-select">
+                <option value="all">Все типы</option>
+                <option value="text">📝 Посты</option>
+                <option value="photo">📷 Фото</option>
+                <option value="video">🎬 Видео</option>
+                <option value="audio">🎵 Аудио</option>
+              </select>
+              
+              <select id="searchCategoryFilter" class="search-filter-select">
+                <option value="all">Посты + Люди</option>
+                <option value="posts">Только посты</option>
+                <option value="users">Только люди</option>
+              </select>
+            </div>
+            
+            <!-- Вкладки результатов -->
+            <div class="search-tabs" id="searchTabs" style="display: none;">
+              <div class="search-tab active" data-tab="posts">Посты</div>
+              <div class="search-tab" data-tab="users">Пользователи</div>
+            </div>
+            
             <div id="searchResults" class="search-results"></div>
           </div>
         </div>
@@ -254,14 +333,28 @@ function renderMainApp(container) {
         <a href="#" class="nav-item" data-screen="profile"><i class="fa-regular fa-user"></i><span>Профиль</span></a>
       </nav>
       <button class="fab" id="fabBtn"><i class="fa-solid fa-plus"></i></button>
-      <div class="modal" id="createPostModal">
-        <div class="modal-card">
-          <h3>Новый пост</h3>
+     <div class="modal" id="createPostModal">
+            <div class="modal-card">
+              <div class="modal-header">
+                <h3>Новый пост</h3>
+                <button class="modal-close-btn" id="modalCloseBtn">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                  </svg>
+                </button>
+              </div>
           <div class="form-group">
-            <label>Тип</label>
-            <select id="postType">
-              ${COMMUNITY_CONFIG.postTypes.map(t => `<option value="${t.value}">${t.label}</option>`).join('')}
-            </select>
+            <label>Тип поста</label>
+            <div class="type-selector" id="postTypeSelector">
+              ${COMMUNITY_CONFIG.postTypes.map(type => `
+                <div class="type-select-option" data-type="${type.value}">
+                  ${type.icon}
+                  <span>${type.label}</span>
+                </div>
+              `).join('')}
+            </div>
+            <input type="hidden" id="postType" value="text">
           </div>
           <div class="form-group">
             <label>Заголовок</label>
@@ -271,10 +364,19 @@ function renderMainApp(container) {
             <label>Текст</label>
             <textarea id="postContent" rows="4" placeholder="Что у вас нового?"></textarea>
           </div>
+
           <div class="form-group" id="mediaUploadGroup" style="display: none;">
             <label>Медиафайл</label>
-            <div class="file-upload-area">
-              <input type="file" id="postMedia" accept="image/*,video/*,audio/mpeg">
+            <div class="file-upload-wrapper">
+              <input type="file" id="postMedia" accept="image/*,video/*,audio/mpeg" style="display: none;">
+              <button type="button" class="file-upload-btn" id="fileUploadBtn">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+                <span>Выбрать файл</span>
+              </button>
               <div id="uploadPreview" class="upload-preview"></div>
             </div>
           </div>
@@ -289,9 +391,40 @@ function renderMainApp(container) {
         </div>
       </div>
       <div class="side-menu" id="sideMenu">
-        <div class="menu-item" data-action="profile"><i class="fa-regular fa-user"></i> Мой профиль</div>
-        <div class="menu-item" data-action="invites"><i class="fa-regular fa-gem"></i> Приглашения</div>
-        <div class="menu-item" data-action="logout"><i class="fa-regular fa-arrow-right-from-bracket"></i> Выйти</div>
+        <div class="menu-item" data-action="profile">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          <span>Мой профиль</span>
+        </div>
+        
+        <div class="menu-item" data-action="invites">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="2" y="4" width="20" height="16" rx="2"/>
+            <polyline points="22 7 12 13 2 7"/>
+          </svg>
+          <span>Приглашения</span>
+        </div>
+        
+        <div class="menu-item" data-action="notifications">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <span>Уведомления</span>
+        </div>
+        
+        <div style="margin: 16px 0; border-top: 1px solid var(--border-light);"></div>
+        
+        <div class="menu-item" data-action="logout">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+          <span>Выйти</span>
+        </div>
       </div>
       <div class="menu-overlay" id="menuOverlay"></div>
     </div>
@@ -366,10 +499,110 @@ function renderFeed() {
       }
     };
   });
+
+  initAudioPlayers();
+}
+
+function initAudioPlayers() {
+  document.querySelectorAll('.audio-player').forEach(player => {
+    if (player.dataset.initialized === 'true') return;
+    player.dataset.initialized = 'true';
+    
+    const audio = player.querySelector('.audio-element');
+    const playBtn = player.querySelector('.audio-play-btn');
+    const timeDisplay = player.querySelector('.audio-time');
+    const progressBar = player.querySelector('.audio-progress-bar');
+    const progressContainer = player.querySelector('.audio-progress-container');
+    
+    if (!audio) return;
+    
+    let isPlaying = false;
+    
+    function formatTime(seconds) {
+      if (isNaN(seconds) || seconds === Infinity) return '0:00';
+      const mins = Math.floor(seconds / 60);
+      const secs = Math.floor(seconds % 60);
+      return `${mins}:${secs.toString().padStart(2, '0')}`;
+    }
+    
+    function updateTimeDisplay() {
+      const current = formatTime(audio.currentTime);
+      const duration = formatTime(audio.duration);
+      timeDisplay.textContent = `${current} / ${duration}`;
+      
+      if (audio.duration && !isNaN(audio.duration) && audio.duration > 0) {
+        const percent = (audio.currentTime / audio.duration) * 100;
+        progressBar.style.width = `${percent}%`;
+      }
+    }
+    
+    audio.addEventListener('loadedmetadata', () => {
+      updateTimeDisplay();
+    });
+    
+    audio.addEventListener('timeupdate', () => {
+      updateTimeDisplay();
+    });
+    
+    audio.addEventListener('ended', () => {
+      isPlaying = false;
+      playBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+      progressBar.style.width = '0%';
+      updateTimeDisplay();
+    });
+    
+    playBtn.onclick = (e) => {
+      e.stopPropagation();
+      
+      if (audio.paused) {
+        // Останавливаем все другие аудио
+        document.querySelectorAll('.audio-element').forEach(otherAudio => {
+          if (otherAudio !== audio && !otherAudio.paused) {
+            otherAudio.pause();
+            const otherPlayer = otherAudio.closest('.audio-player');
+            if (otherPlayer) {
+              const otherBtn = otherPlayer.querySelector('.audio-play-btn');
+              if (otherBtn) otherBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+            }
+          }
+        });
+        
+        audio.play().catch(e => console.log('Play error:', e));
+        playBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+        isPlaying = true;
+      } else {
+        audio.pause();
+        playBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+        isPlaying = false;
+      }
+    };
+    
+    if (progressContainer) {
+      progressContainer.onclick = (e) => {
+        e.stopPropagation();
+        if (!audio.duration || isNaN(audio.duration)) return;
+        
+        const rect = progressContainer.getBoundingClientRect();
+        const percent = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        audio.currentTime = percent * audio.duration;
+      };
+    }
+    
+    audio.preload = 'metadata';
+    
+    if (audio.readyState >= 1) {
+      updateTimeDisplay();
+    } else {
+      audio.addEventListener('canplay', () => {
+        updateTimeDisplay();
+      });
+    }
+  });
 }
 
 function renderMedia(post) {
   if (!post.media_url) return '';
+  
   if (post.media_type === 'image') {
     return `<div class="media-container"><img src="${post.media_url}" alt="Изображение" loading="lazy"></div>`;
   }
@@ -377,7 +610,67 @@ function renderMedia(post) {
     return `<div class="media-container"><video src="${post.media_url}" controls preload="metadata"></video></div>`;
   }
   if (post.media_type === 'audio') {
-    return `<div class="audio-player"><audio src="${post.media_url}" controls></audio></div>`;
+    // Получаем имя файла
+    let filename = post.original_filename;
+    
+    if (!filename && post.media_url) {
+      // Извлекаем из URL и декодируем
+      try {
+        let urlPart = post.media_url.split('/').pop() || 'audio.mp3';
+        filename = decodeURIComponent(urlPart);
+        // Убираем временную метку (формат: 1234567890-abc123-имя.mp3)
+        const match = filename.match(/^\d+-[a-z0-9]+-(.+)$/);
+        if (match) {
+          filename = match[1];
+        }
+      } catch (e) {
+        filename = 'audio.mp3';
+      }
+    }
+    
+    if (!filename) filename = 'audio.mp3';
+    
+    // Функция обрезания с поддержкой юникода
+    function truncateName(name, maxLen = 40) {
+      if (!name) return '';
+      const chars = [...name];
+      if (chars.length <= maxLen) return name;
+      
+      const lastDot = name.lastIndexOf('.');
+      if (lastDot > 0 && lastDot > maxLen - 10) {
+        const ext = name.slice(lastDot);
+        const base = name.slice(0, lastDot);
+        const baseChars = [...base];
+        const truncatedBase = baseChars.slice(0, maxLen - ext.length - 3).join('');
+        return truncatedBase + '...' + ext;
+      }
+      
+      return chars.slice(0, maxLen - 3).join('') + '...';
+    }
+    
+    const shortFilename = truncateName(filename, 40);
+    
+    return `
+      <div class="audio-player" data-audio-url="${post.media_url}">
+        <div class="audio-main">
+          <button class="audio-play-btn">
+            <i class="fa-solid fa-play"></i>
+          </button>
+          <div class="audio-controls">
+            <div class="audio-progress-container">
+              <div class="audio-progress-bar"></div>
+            </div>
+            <span class="audio-time">0:00 / --:--</span>
+          </div>
+        </div>
+        <div class="audio-filename" title="${escapeHtml(filename)}">
+          ${escapeHtml(shortFilename)}
+        </div>
+        <audio class="audio-element" preload="metadata">
+          <source src="${post.media_url}" type="audio/mpeg">
+        </audio>
+      </div>
+    `;
   }
   return '';
 }
@@ -519,32 +812,154 @@ function showEditProfileModal() {
   };
 }
 
+
 async function performSearch() {
   const query = document.getElementById('searchInput')?.value;
-  if (!query) return;
+  const typeFilter = document.getElementById('searchTypeFilter')?.value;
+  const categoryFilter = document.getElementById('searchCategoryFilter')?.value;
+  
+  if (!query) {
+    document.getElementById('searchResults').innerHTML = '<div class="empty-state">Введите поисковый запрос</div>';
+    return;
+  }
   
   const resultsDiv = document.getElementById('searchResults');
-  resultsDiv.innerHTML = '<div>Поиск...</div>';
+  const tabsDiv = document.getElementById('searchTabs');
+  
+  resultsDiv.innerHTML = '<div class="search-loading">🔍 Поиск...</div>';
   
   try {
-    const users = await API.searchUsers(query);
-    if (users.length === 0) {
-      resultsDiv.innerHTML = '<div class="empty-state">Ничего не найдено</div>';
-      return;
+    let posts = [];
+    let users = [];
+    
+    if (categoryFilter === 'users') {
+      // Только пользователи
+      users = await API.searchUsers(query);
+    } else if (categoryFilter === 'posts') {
+      // Только посты
+      posts = await API.searchPosts(query, { type: typeFilter !== 'all' ? typeFilter : null });
+    } else {
+      // Всё вместе
+      const result = await API.searchAll(query);
+      posts = result.posts;
+      users = result.users;
     }
-    resultsDiv.innerHTML = users.map(user => `
-      <div class="search-result-card" data-user-id="${user.id}">
-        <div class="search-result-title">${escapeHtml(user.name)}</div>
-        <div class="search-result-meta">${escapeHtml(user.instruments || '')} ${user.city ? `· ${escapeHtml(user.city)}` : ''}</div>
+    
+    // Показываем табы только если есть оба типа результатов
+    if (posts.length > 0 && users.length > 0 && categoryFilter === 'all') {
+      tabsDiv.style.display = 'flex';
+    } else {
+      tabsDiv.style.display = 'none';
+    }
+    
+    renderSearchResults(posts, users);
+    
+  } catch (error) {
+    resultsDiv.innerHTML = '<div class="error-state">❌ Ошибка поиска</div>';
+    console.error(error);
+  }
+}
+
+function renderSearchResults(posts, users) {
+  const resultsDiv = document.getElementById('searchResults');
+  const activeTab = searchActiveTab;
+  
+  if (activeTab === 'posts' && posts.length === 0) {
+    resultsDiv.innerHTML = '<div class="empty-state">📭 Постов не найдено</div>';
+    return;
+  }
+  
+  if (activeTab === 'users' && users.length === 0) {
+    resultsDiv.innerHTML = '<div class="empty-state">👤 Пользователей не найдено</div>';
+    return;
+  }
+  
+  if (activeTab === 'posts') {
+    resultsDiv.innerHTML = posts.map(post => `
+      <div class="search-result-card" data-post-id="${post.id}">
+        <div class="search-result-type">${getPostTypeIcon(post.type)} ${getPostTypeLabel(post.type)}</div>
+        <div class="search-result-title">${escapeHtml(post.title || 'Без заголовка')}</div>
+        <div class="search-result-meta">
+          👤 <span class="clickable-name" data-user-id="${post.user_id}">${escapeHtml(post.author_name)}</span>
+          · 📅 ${formatDate(post.created_at)}
+          ${post.author_city ? `· 📍 ${escapeHtml(post.author_city)}` : ''}
+        </div>
+        <div class="search-result-preview">${escapeHtml((post.content || '').substring(0, 120))}${(post.content || '').length > 120 ? '...' : ''}</div>
+        ${post.tags ? `<div class="search-result-tags">${post.tags.split(',').slice(0, 3).map(t => `<span class="tag">${escapeHtml(t.trim())}</span>`).join('')}</div>` : ''}
       </div>
     `).join('');
     
-    document.querySelectorAll('.search-result-card').forEach(card => {
+    // Клик по карточке поста
+    document.querySelectorAll('.search-result-card[data-post-id]').forEach(card => {
+      card.onclick = (e) => {
+        if (e.target.classList.contains('clickable-name')) return;
+        const postId = card.dataset.postId;
+        const post = posts.find(p => p.id === postId);
+        if (post) {
+          // Прокручиваем к посту в ленте
+          setActiveScreen('feed');
+          setTimeout(() => {
+            const postElement = document.querySelector(`.post-card[data-post-id="${postId}"]`);
+            if (postElement) {
+              postElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              postElement.style.animation = 'highlight 1s ease';
+              setTimeout(() => {
+                postElement.style.animation = '';
+              }, 1000);
+            }
+          }, 100);
+        }
+      };
+    });
+    
+  } else {
+    // Результаты пользователей
+    resultsDiv.innerHTML = users.map(user => `
+      <div class="search-result-card" data-user-id="${user.id}">
+        <div class="search-result-avatar">${(user.name || 'U')[0]}</div>
+        <div class="search-result-info">
+          <div class="search-result-title">${escapeHtml(user.name)}</div>
+          <div class="search-result-meta">
+            ${user.instruments ? `🎸 ${escapeHtml(user.instruments)}` : ''}
+            ${user.city ? `· 📍 ${escapeHtml(user.city)}` : ''}
+            ${user.genres ? `· 🎵 ${escapeHtml(user.genres)}` : ''}
+          </div>
+        </div>
+      </div>
+    `).join('');
+    
+    document.querySelectorAll('.search-result-card[data-user-id]').forEach(card => {
       card.onclick = () => viewProfile(card.dataset.userId);
     });
-  } catch (error) {
-    resultsDiv.innerHTML = '<div class="empty-state">Ошибка поиска</div>';
   }
+  
+  // Кликабельные имена
+  document.querySelectorAll('.clickable-name').forEach(el => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      viewProfile(el.dataset.userId);
+    };
+  });
+}
+
+function getPostTypeIcon(type) {
+  const icons = {
+    text: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>`,
+    photo: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="2.5"/><path d="M21 15l-5-4-3 3-4-4-5 5"/></svg>`,
+    video: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 8l6 4-6 4V8z"/></svg>`,
+    audio: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`
+  };
+  return icons[type] || icons.text;
+}
+
+function getPostTypeLabel(type) {
+  const labels = {
+    text: 'Пост',
+    photo: 'Фото',
+    video: 'Видео',
+    audio: 'Аудио'
+  };
+  return labels[type] || 'Пост';
 }
 
 async function viewProfile(userId) {
@@ -636,149 +1051,289 @@ function attachEvents() {
   if (searchBtn) searchBtn.onclick = performSearch;
   const searchInput = document.getElementById('searchInput');
   if (searchInput) searchInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') performSearch(); });
+
+  // Обработчики вкладок поиска
+  document.querySelectorAll('.search-tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('.search-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      searchActiveTab = tab.dataset.tab;
+      performSearch();
+    };
+  });
   
-  // Находим элементы
+  // ========== МОДАЛЬНОЕ ОКНО СОЗДАНИЯ ПОСТА ==========
   const fab = document.getElementById('fabBtn');
   const modal = document.getElementById('createPostModal');
   
   if (fab && modal) {
-    // ✅ ОБЪЯВЛЯЕМ ПЕРЕМЕННЫЕ ОДИН РАЗ (здесь)
+    // Переменные для хранения загруженных данных
     let uploadedMediaUrl = null;
     let uploadedMediaType = null;
+    let uploadedOriginalName = null;
     
     // Открытие модалки
-    fab.onclick = () => { 
-      modal.style.display = 'flex'; 
+    fab.onclick = () => {
+      modal.style.display = 'flex';
       resetPostForm();
-      // Сбрасываем переменные при открытии
       uploadedMediaUrl = null;
       uploadedMediaType = null;
+      uploadedOriginalName = null;
     };
     
     // Закрытие по кнопке Отмена
-    document.getElementById('cancelPostBtn').onclick = () => { 
-      modal.style.display = 'none';
-      resetPostForm();
-      uploadedMediaUrl = null;
-      uploadedMediaType = null;
-    };
+    const cancelBtn = document.getElementById('cancelPostBtn');
+    if (cancelBtn) {
+      cancelBtn.onclick = () => {
+        modal.style.display = 'none';
+        resetPostForm();
+        uploadedMediaUrl = null;
+        uploadedMediaType = null;
+        uploadedOriginalName = null;
+      };
+    }
     
     // Закрытие по клику вне модалки
-    modal.addEventListener('click', (e) => { 
+    modal.addEventListener('click', (e) => {
       if (e.target === modal) {
         modal.style.display = 'none';
         resetPostForm();
         uploadedMediaUrl = null;
         uploadedMediaType = null;
+        uploadedOriginalName = null;
       }
+
+    // Кнопка закрытия (крестик)
+      const modalCloseBtn = document.getElementById('modalCloseBtn');
+      if (modalCloseBtn) {
+        modalCloseBtn.onclick = () => {
+          modal.style.display = 'none';
+          resetPostForm();
+          uploadedMediaUrl = null;
+          uploadedMediaType = null;
+          uploadedOriginalName = null;
+        };
+      }
+      
+      // Закрытие по Escape
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && modal.style.display === 'flex') {
+          modal.style.display = 'none';
+          resetPostForm();
+          uploadedMediaUrl = null;
+          uploadedMediaType = null;
+          uploadedOriginalName = null;
+        }
+      });  
     });
     
     // Элементы формы
     const mediaInput = document.getElementById('postMedia');
+    const fileUploadBtn = document.getElementById('fileUploadBtn');
     const mediaGroup = document.getElementById('mediaUploadGroup');
     const typeSelect = document.getElementById('postType');
+    const previewDiv = document.getElementById('uploadPreview');
     
-    // Смена типа поста
-    typeSelect.onchange = () => {
-      const isText = typeSelect.value === 'text';
-      if (mediaGroup) mediaGroup.style.display = isText ? 'none' : 'block';
-      if (isText) {
-        // Если переключились на текстовый — очищаем медиа
-        uploadedMediaUrl = null;
-        uploadedMediaType = null;
-        if (mediaInput) mediaInput.value = '';
-        const previewDiv = document.getElementById('uploadPreview');
-        if (previewDiv) previewDiv.innerHTML = '';
-      }
-    };
+    // Клик по красивой кнопке открывает выбор файла
+    if (fileUploadBtn && mediaInput) {
+      fileUploadBtn.onclick = () => {
+        mediaInput.click();
+      };
+    }
+    
+    // Инициализация селектора типа поста
+    const typeOptions = document.querySelectorAll('.type-select-option');
+    const postTypeInput = document.getElementById('postType');
+    
+    if (typeOptions.length && postTypeInput) {
+      typeOptions.forEach(opt => {
+        opt.onclick = () => {
+          typeOptions.forEach(o => o.classList.remove('active'));
+          opt.classList.add('active');
+          postTypeInput.value = opt.dataset.type;
+          
+          // Показываем/скрываем загрузку файла
+          const isText = opt.dataset.type === 'text';
+          if (mediaGroup) mediaGroup.style.display = isText ? 'none' : 'block';
+          
+          if (isText) {
+            uploadedMediaUrl = null;
+            uploadedMediaType = null;
+            uploadedOriginalName = null;
+            if (mediaInput) mediaInput.value = '';
+            if (previewDiv) previewDiv.innerHTML = '';
+            if (fileUploadBtn) fileUploadBtn.style.display = 'flex';
+          }
+        };
+      });
+    }
     
     // Загрузка файла
-    mediaInput.onchange = async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      
-      // Показываем индикатор загрузки
-      const previewDiv = document.getElementById('uploadPreview');
-      if (previewDiv) previewDiv.innerHTML = '<div class="upload-loading">⏳ Загрузка...</div>';
-      
-      const result = await API.uploadFile(file);
-      if (result.success) {
-        uploadedMediaUrl = result.mediaUrl;
-        uploadedMediaType = result.mediaType;
-        if (previewDiv) previewDiv.innerHTML = `<div class="upload-success">✓ Файл загружен: ${escapeHtml(result.originalName)}</div>`;
-      } else {
-        showNotification('Ошибка загрузки файла');
-        uploadedMediaUrl = null;
-        uploadedMediaType = null;
-        if (previewDiv) previewDiv.innerHTML = '<div class="upload-error">❌ Ошибка загрузки</div>';
-      }
-    };
+    if (mediaInput) {
+      mediaInput.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        // Функция обрезания с поддержкой Unicode
+        function truncateUnicode(str, maxLen = 35) {
+          if (!str) return '';
+          // Используем spread для правильного подсчёта символов
+          const chars = [...str];
+          if (chars.length <= maxLen) return str;
+          
+          const lastDot = str.lastIndexOf('.');
+          if (lastDot > 0 && lastDot > maxLen - 10) {
+            const ext = str.slice(lastDot);
+            const base = str.slice(0, lastDot);
+            const baseChars = [...base];
+            const truncatedBase = baseChars.slice(0, maxLen - ext.length - 3).join('');
+            return truncatedBase + '...' + ext;
+          }
+          
+          return chars.slice(0, maxLen - 3).join('') + '...';
+        }
+        
+        if (previewDiv) {
+          const fileSizeMB = (file.size / 1024 / 1024).toFixed(1);
+          const shortName = truncateUnicode(file.name, 30);
+          previewDiv.innerHTML = `
+            <div class="upload-loading">
+              <i class="fa-solid fa-circle-notch fa-spin"></i>
+              <span class="upload-filename" title="${escapeHtml(file.name)}">${escapeHtml(shortName)}</span>
+              <span class="upload-filesize">${fileSizeMB} MB</span>
+            </div>
+          `;
+        }
+        
+        try {
+          const result = await API.uploadFile(file);
+          console.log('Загружено:', result);
+          
+          if (result && result.success) {
+            uploadedMediaUrl = result.mediaUrl;
+            uploadedMediaType = result.mediaType;
+            // Сохраняем оригинальное имя как есть
+            uploadedOriginalName = result.originalName || file.name;
+            
+            if (previewDiv) {
+              const displayName = uploadedOriginalName;
+              const shortDisplayName = truncateUnicode(displayName, 30);
+              previewDiv.innerHTML = `
+                <div class="upload-success">
+                  <i class="fa-solid fa-circle-check"></i>
+                  <span class="upload-filename" title="${escapeHtml(displayName)}">${escapeHtml(shortDisplayName)}</span>
+                  <span class="upload-filesize">${(result.size / 1024 / 1024).toFixed(1)} MB</span>
+                  <button type="button" class="upload-remove" id="removeUploadedFile">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+              `;
+              
+              const removeBtn = document.getElementById('removeUploadedFile');
+              if (removeBtn) {
+                removeBtn.onclick = () => {
+                  uploadedMediaUrl = null;
+                  uploadedMediaType = null;
+                  uploadedOriginalName = null;
+                  if (mediaInput) mediaInput.value = '';
+                  if (previewDiv) previewDiv.innerHTML = '';
+                  if (fileUploadBtn) fileUploadBtn.style.display = 'flex';
+                };
+              }
+            }
+            
+            if (fileUploadBtn) fileUploadBtn.style.display = 'none';
+          } else {
+            throw new Error(result?.error || 'Ошибка загрузки');
+          }
+        } catch (error) {
+          console.error('Ошибка:', error);
+          if (previewDiv) {
+            previewDiv.innerHTML = `
+              <div class="upload-error">
+                <i class="fa-solid fa-circle-exclamation"></i>
+                <span>Ошибка загрузки: ${error.message}</span>
+              </div>
+            `;
+            setTimeout(() => {
+              if (previewDiv && previewDiv.innerHTML.includes('Ошибка')) {
+                previewDiv.innerHTML = '';
+              }
+            }, 3000);
+          }
+        }
+      };
+    }
     
     // Отправка поста
-    document.getElementById('submitPostBtn').onclick = async () => {
-      const type = typeSelect.value;
-      const title = document.getElementById('postTitle').value;
-      const content = document.getElementById('postContent').value;
-      const tags = document.getElementById('postTags').value;
-      
-      // Для текстовых постов игнорируем медиа
-      let finalMediaUrl = null;
-      let finalMediaType = null;
-      
-      if (type !== 'text') {
-        finalMediaUrl = uploadedMediaUrl;
-        finalMediaType = uploadedMediaType;
-      }
-      
-      // Валидация
-      if (type !== 'text' && !finalMediaUrl && !content) {
-        showNotification('Добавьте контент или медиафайл');
-        return;
-      }
-      
-      if (type === 'text' && !content) {
-        showNotification('Добавьте текст поста');
-        return;
-      }
-      
-      // Блокируем кнопку на время отправки
-      const submitBtn = document.getElementById('submitPostBtn');
-      const originalText = submitBtn.innerHTML;
-      submitBtn.innerHTML = '⏳ Публикация...';
-      submitBtn.disabled = true;
-      
-      try {
-        await API.createPost(type, title, content, finalMediaUrl, finalMediaType, tags);
-        modal.style.display = 'none';
-        resetPostForm();
-        uploadedMediaUrl = null;
-        uploadedMediaType = null;
-        await loadFeed();
-        setActiveScreen('feed');
-        showNotification('Пост опубликован!', 'success');
-      } catch (error) {
-        showNotification(error.message, 'error');
-      } finally {
-        submitBtn.innerHTML = originalText;
-        submitBtn.disabled = false;
-      }
-    };
+    const submitBtn = document.getElementById('submitPostBtn');
+    if (submitBtn) {
+      submitBtn.onclick = async () => {
+        const type = typeSelect ? typeSelect.value : 'text';
+        const title = document.getElementById('postTitle')?.value || '';
+        const content = document.getElementById('postContent')?.value || '';
+        const tags = document.getElementById('postTags')?.value || '';
+        
+        let finalMediaUrl = null;
+        let finalMediaType = null;
+        
+        if (type !== 'text') {
+          finalMediaUrl = uploadedMediaUrl;
+          finalMediaType = uploadedMediaType;
+        }
+        
+        if (type !== 'text' && !finalMediaUrl && !content) {
+          showNotification('Добавьте контент или медиафайл', 'error');
+          return;
+        }
+        
+        if (type === 'text' && !content) {
+          showNotification('Добавьте текст поста', 'error');
+          return;
+        }
+        
+        const originalText = submitBtn.innerHTML;
+        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Публикация...';
+        submitBtn.disabled = true;
+        
+        try {
+          await API.createPost(type, title, content, finalMediaUrl, finalMediaType, tags, uploadedOriginalName);
+          modal.style.display = 'none';
+          resetPostForm();
+          uploadedMediaUrl = null;
+          uploadedMediaType = null;
+          uploadedOriginalName = null;
+          await loadFeed();
+          setActiveScreen('feed');
+          showNotification('Пост опубликован!', 'success');
+        } catch (error) {
+          showNotification(error.message, 'error');
+        } finally {
+          submitBtn.innerHTML = originalText;
+          submitBtn.disabled = false;
+        }
+      };
+    }
   }
   
+  // ========== ГАМБУРГЕР МЕНЮ ==========
   const hamburger = document.getElementById('hamburgerBtn');
   const sideMenu = document.getElementById('sideMenu');
   const overlay = document.getElementById('menuOverlay');
-  if (hamburger && sideMenu && overlay) hamburger.onclick = () => { 
-    sideMenu.classList.toggle('open'); 
-    overlay.style.display = 'block';
-    hamburger.classList.toggle('active');
-  };
   
-  overlay.onclick = () => { 
-    sideMenu.classList.remove('open'); 
-    overlay.style.display = 'none';
-    hamburger.classList.remove('active');
-  };
+  if (hamburger && sideMenu && overlay) {
+    hamburger.onclick = () => { 
+      sideMenu.classList.toggle('open'); 
+      overlay.style.display = 'block';
+      hamburger.classList.toggle('active');
+    };
+    
+    overlay.onclick = () => { 
+      sideMenu.classList.remove('open'); 
+      overlay.style.display = 'none';
+      hamburger.classList.remove('active');
+    };
+  }
   
   document.querySelectorAll('.menu-item').forEach(item => {
     item.onclick = () => {
@@ -811,6 +1366,7 @@ function resetPostForm() {
   const mediaInput = document.getElementById('postMedia');
   const previewDiv = document.getElementById('uploadPreview');
   const typeSelect = document.getElementById('postType');
+  const fileUploadBtn = document.getElementById('fileUploadBtn');
   
   if (titleInput) titleInput.value = '';
   if (contentInput) contentInput.value = '';
@@ -824,6 +1380,9 @@ function resetPostForm() {
     const mediaGroup = document.getElementById('mediaUploadGroup');
     if (mediaGroup) mediaGroup.style.display = 'none';
   }
+  
+  // Показываем кнопку выбора файла
+  if (fileUploadBtn) fileUploadBtn.style.display = 'flex';
 
 }
 

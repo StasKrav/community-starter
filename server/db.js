@@ -109,6 +109,13 @@ function initDB() {
       console.log('✅ Админ создан: admin@community.com / admin123');
     }
   });
+
+
+  db.run(`ALTER TABLE posts ADD COLUMN original_filename TEXT`, (err) => {
+    if (err && !err.message.includes('duplicate column name')) {
+      console.log('⚠️ Колонка original_filename уже существует или ошибка:', err?.message);
+    }
+  });
 }
 
 module.exports = { db, initDB };

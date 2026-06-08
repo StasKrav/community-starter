@@ -38,7 +38,7 @@ router.get('/', optionalAuthMiddleware, (req, res) => {
 
 // Создать пост
 router.post('/', authMiddleware, async (req, res) => {
-  const { type, title, content, media_url, media_type, tags } = req.body;
+  const { type, title, content, media_url, media_type, tags, original_filename } = req.body;
   
   if (!content && !media_url) {
     return res.status(400).json({ error: 'Добавьте текст или медиафайл' });
@@ -48,10 +48,10 @@ router.post('/', authMiddleware, async (req, res) => {
   const tagsStr = tags ? (Array.isArray(tags) ? tags.join(',') : tags) : '';
   
   db.run(
-    `INSERT INTO posts (id, user_id, type, title, content, media_url, media_type, tags, created_at, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [postId, req.userId, type || 'text', title || '', content || '', media_url || null, media_type || null, tagsStr, Date.now(), 'active'],
-    function(err) {
+      `INSERT INTO posts (id, user_id, type, title, content, media_url, media_type, tags, original_filename, created_at, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [postId, req.userId, type || 'text', title || '', content || '', media_url || null, media_type || null, tagsStr, original_filename || null, Date.now(), 'active'],
+      function(err) {
       if (err) return res.status(500).json({ error: err.message });
       
       db.get(`SELECT p.*, u.name as author_name FROM posts p JOIN users u ON p.user_id = u.id WHERE p.id = ?`, [postId], (err, post) => {
@@ -106,3 +106,105 @@ router.delete('/:id', authMiddleware, (req, res) => {
 });
 
 module.exports = router;
+
+// Поиск по постам
+router.get('/search', optionalAuthMiddleware, (req, res) => {
+  const { q, type, tag, city, genre, limit = 50 } = req.query;
+  
+  let sql = `
+    SELECT p.*, u.name as author_name, u.city as author_city, u.genres as author_genres
+    FROM posts p
+    JOIN users u ON p.user_id = u.id
+    WHERE p.status = 'active'
+  `;
+  let params = [];
+  
+  // Поиск по тексту
+  if (q) {
+    sql += ` AND (p.title LIKE ? OR p.content LIKE ?)`;
+    params.push(`%${q}%`, `%${q}%`);
+  }
+  
+  // Фильтр по типу поста
+  if (type && type !== 'all') {
+    sql += ` AND p.type = ?`;
+    params.push(type);
+  }
+  
+  // Фильтр по тегам
+  if (tag) {
+    sql += ` AND p.tags LIKE ?`;
+    params.push(`%${tag}%`);
+  }
+  
+  // Фильтр по городу автора
+  if (city) {
+    sql += ` AND u.city LIKE ?`;
+    params.push(`%${city}%`);
+  }
+  
+  // Фильтр по жанру автора
+  if (genre) {
+    sql += ` AND u.genres LIKE ?`;
+    params.push(`%${genre}%`);
+  }
+  
+  sql += ` ORDER BY p.created_at DESC LIMIT ?`;
+  params.push(parseInt(limit));
+  
+  db.all(sql, params, (err, posts) => {
+    if (err) return res.status(500).json({ error: err.message });
+    
+    // Добавляем информацию о лайках для авторизованного пользователя
+    if (req.userId && posts.length) {
+      const postIds = posts.map(p => p.id);
+      db.all(`SELECT post_id FROM likes WHERE user_id = ? AND post_id IN (${postIds.map(() => '?').join(',')})`, 
+        [req.userId, ...postIds], 
+        (err, likes) => {
+          const likedSet = new Set(likes.map(l => l.post_id));
+          posts.forEach(p => { p.is_liked = likedSet.has(p.id); });
+          res.json(posts);
+        });
+    } else {
+      posts.forEach(p => { p.is_liked = false; });
+      res.json(posts);
+    }
+  });
+});
+
+// Универсальный поиск (посты + пользователи)
+router.get('/search/all', optionalAuthMiddleware, (req, res) => {
+  const { q, limit = 20 } = req.query;
+  
+  if (!q) {
+    return res.json({ posts: [], users: [] });
+  }
+  
+  // Параллельные запросы
+  const postsPromise = new Promise((resolve, reject) => {
+    db.all(
+      `SELECT p.*, u.name as author_name FROM posts p
+       JOIN users u ON p.user_id = u.id
+       WHERE p.status = 'active' AND (p.title LIKE ? OR p.content LIKE ?)
+       ORDER BY p.created_at DESC LIMIT ?`,
+      [`%${q}%`, `%${q}%`, parseInt(limit)],
+      (err, rows) => err ? reject(err) : resolve(rows)
+    );
+  });
+  
+  const usersPromise = new Promise((resolve, reject) => {
+    db.all(
+      `SELECT id, name, avatar, instruments, city, genres FROM users
+       WHERE name LIKE ? OR instruments LIKE ? OR city LIKE ?
+       LIMIT ?`,
+      [`%${q}%`, `%${q}%`, `%${q}%`, parseInt(limit)],
+      (err, rows) => err ? reject(err) : resolve(rows)
+    );
+  });
+  
+  Promise.all([postsPromise, usersPromise])
+    .then(([posts, users]) => {
+      res.json({ posts, users });
+    })
+    .catch(err => res.status(500).json({ error: err.message }));
+});

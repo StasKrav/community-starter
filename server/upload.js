@@ -1,10 +1,12 @@
-// server/upload.js
+const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const sharp = require('sharp');
+const { authMiddleware } = require('../auth');
 
-const uploadDir = path.join(__dirname, '../uploads');
+const router = express.Router();
+const uploadDir = path.join(__dirname, '../../uploads');
 
 // Настройка хранилища
 const storage = multer.diskStorage({
@@ -46,14 +48,15 @@ const upload = multer({
   fileFilter
 });
 
-// Middleware для обработки медиа (опционально: сжатие изображений)
+// Обработка изображений (сжатие)
 async function processImage(req, res, next) {
   if (!req.file || !req.file.mimetype.startsWith('image/')) {
     return next();
   }
   
   const imagePath = req.file.path;
-  const processedPath = imagePath.replace(/\.\w+$/, '_compressed.jpg');
+  const parsedPath = path.parse(imagePath);
+  const processedPath = path.join(parsedPath.dir, parsedPath.name + '_compressed.jpg');
   
   try {
     await sharp(imagePath)
@@ -61,7 +64,6 @@ async function processImage(req, res, next) {
       .jpeg({ quality: 80 })
       .toFile(processedPath);
     
-    // Заменяем файл на сжатый
     fs.unlinkSync(imagePath);
     fs.renameSync(processedPath, imagePath);
   } catch (err) {
@@ -71,4 +73,27 @@ async function processImage(req, res, next) {
   next();
 }
 
-module.exports = { upload, processImage };
+// Эндпоинт для загрузки файлов
+router.post('/', authMiddleware, upload.single('file'), processImage, (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'Файл не загружен' });
+  }
+  
+  let mediaType = 'other';
+  if (req.file.mimetype.startsWith('image/')) mediaType = 'image';
+  else if (req.file.mimetype.startsWith('video/')) mediaType = 'video';
+  else if (req.file.mimetype === 'audio/mpeg') mediaType = 'audio';
+  
+  const relativePath = req.file.path.split('/').slice(-2).join('/');
+  const mediaUrl = `/uploads/${relativePath}`;
+  
+  res.json({
+    success: true,
+    mediaUrl,
+    mediaType,
+    originalName: req.file.originalname,
+    size: req.file.size
+  });
+});
+
+module.exports = router;
