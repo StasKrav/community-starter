@@ -355,11 +355,48 @@ function renderMainApp(container) {
               <input type="hidden" id="searchTypeFilter" value="all">
             </div>
               
-              <select id="searchCategoryFilter" class="search-filter-select">
-                <option value="all">Посты + Люди</option>
-                <option value="posts">Только посты</option>
-                <option value="users">Только люди</option>
-              </select>
+              <div class="custom-select" id="categoryFilterSelect">
+                <button class="custom-select-trigger" id="categoryFilterTrigger">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                    <circle cx="9" cy="7" r="4"/>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                  </svg>
+                  <span>Посты + Люди</span>
+                  <svg class="dropdown-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </button>
+                <div class="custom-select-dropdown" id="categoryFilterDropdown" style="display: none;">
+                  <div class="custom-select-option" data-value="all">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                      <circle cx="9" cy="7" r="4"/>
+                      <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                      <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                    </svg>
+                    <span>Посты + Люди</span>
+                  </div>
+                  <div class="custom-select-option" data-value="posts">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="2" y="4" width="20" height="16" rx="2"/>
+                      <path d="M8 12h8"/>
+                    </svg>
+                    <span>Только посты</span>
+                  </div>
+                  <div class="custom-select-option" data-value="users">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                      <circle cx="9" cy="7" r="4"/>
+                      <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                      <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                    </svg>
+                    <span>Только люди</span>
+                  </div>
+                </div>
+                <input type="hidden" id="searchCategoryFilter" value="all">
+              </div>
             </div>
             
             <!-- Вкладки результатов -->
@@ -620,6 +657,26 @@ function renderFeed() {
       showCommentsModal(postId);
     };
   });
+
+   // Обновляем состояние кнопок после рендера
+  const resetBtn = document.getElementById('resetFilterBtn');
+  if (resetBtn) {
+    if (!currentFeedFilter) {
+      resetBtn.classList.add('active');
+    } else {
+      resetBtn.classList.remove('active');
+    }
+  }
+  
+  // Также подсвечиваем активный фильм
+  document.querySelectorAll('.filter-badge').forEach(btn => {
+    if (currentFeedFilter === btn.dataset.type) {
+      btn.classList.add('active');
+    } else {
+      btn.classList.remove('active');
+    }
+  });
+
 
   initAudioPlayers();
 }
@@ -1200,13 +1257,36 @@ function attachEvents() {
       const type = b.dataset.type;
       currentFeedFilter = currentFeedFilter === type ? null : type;
       renderFeed();
+      
+      // Убираем активный класс у всех кнопок
       document.querySelectorAll('.filter-badge').forEach(f => f.classList.remove('active'));
-      if (currentFeedFilter) b.classList.add('active');
+      
+      // Если фильтр активен — подсвечиваем его
+      if (currentFeedFilter) {
+        b.classList.add('active');
+      }
+      
+      // Убираем активный класс у кнопки "всё"
+      const resetBtn = document.getElementById('resetFilterBtn');
+      if (resetBtn) resetBtn.classList.remove('active');
     };
   });
   
   const resetBtn = document.getElementById('resetFilterBtn');
-  if (resetBtn) resetBtn.onclick = () => { currentFeedFilter = null; renderFeed(); };
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      currentFeedFilter = null;
+      renderFeed();
+      
+      // 🎯 Убираем активный класс со всех кнопок фильтров
+      document.querySelectorAll('.filter-badge').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      
+      // Делаем кнопку "всё" активной (опционально, если хочешь её подсвечивать)
+      resetBtn.classList.add('active');
+    };
+  }
   
   const searchBtn = document.getElementById('searchBtn');
   if (searchBtn) searchBtn.onclick = performSearch;
@@ -1608,7 +1688,20 @@ function attachEvents() {
     }
   }
 
-  // В attachEvents() добавьте
+  // ===== Функция закрытия всех дропдаунов =====
+  function closeAllDropdowns() {
+    const typeDropdown = document.getElementById('typeFilterDropdown');
+    const categoryDropdown = document.getElementById('categoryFilterDropdown');
+    const typeTrigger = document.getElementById('typeFilterTrigger');
+    const categoryTrigger = document.getElementById('categoryFilterTrigger');
+    
+    if (typeDropdown) typeDropdown.style.display = 'none';
+    if (categoryDropdown) categoryDropdown.style.display = 'none';
+    if (typeTrigger) typeTrigger.classList.remove('open');
+    if (categoryTrigger) categoryTrigger.classList.remove('open');
+  }
+  
+  // ===== 1. Фильтр по типу =====
   const typeTrigger = document.getElementById('typeFilterTrigger');
   const typeDropdown = document.getElementById('typeFilterDropdown');
   const typeFilterInput = document.getElementById('searchTypeFilter');
@@ -1617,40 +1710,120 @@ function attachEvents() {
     typeTrigger.onclick = (e) => {
       e.stopPropagation();
       const isOpen = typeDropdown.style.display === 'block';
+      // Закрываем другой дропдаун
+      const catDropdown = document.getElementById('categoryFilterDropdown');
+      if (catDropdown) catDropdown.style.display = 'none';
+      // Открываем/закрываем текущий
       typeDropdown.style.display = isOpen ? 'none' : 'block';
       typeTrigger.classList.toggle('open', !isOpen);
     };
-    
-    document.querySelectorAll('.custom-select-option').forEach(opt => {
-      opt.onclick = () => {
+  
+    document.querySelectorAll('#typeFilterDropdown .custom-select-option').forEach(opt => {
+      opt.onclick = (e) => {
+        e.stopPropagation();
         const value = opt.dataset.value;
         const label = opt.querySelector('span').textContent;
         const svgClone = opt.querySelector('svg').cloneNode(true);
-        
+  
         // Обновляем триггер
         typeTrigger.innerHTML = '';
         typeTrigger.appendChild(svgClone);
         typeTrigger.appendChild(document.createTextNode(' ' + label));
-        typeTrigger.appendChild(document.querySelector('.dropdown-arrow')?.cloneNode(true) || '');
-        
+        // Добавляем стрелку обратно
+        const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        arrow.setAttribute('width', '12');
+        arrow.setAttribute('height', '12');
+        arrow.setAttribute('viewBox', '0 0 24 24');
+        arrow.setAttribute('fill', 'none');
+        arrow.setAttribute('stroke', 'currentColor');
+        arrow.setAttribute('stroke-width', '2');
+        const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        polyline.setAttribute('points', '6 9 12 15 18 9');
+        arrow.appendChild(polyline);
+        typeTrigger.appendChild(arrow);
+  
         // Обновляем значение
         typeFilterInput.value = value;
-        
+  
         // Закрываем дропдаун
         typeDropdown.style.display = 'none';
         typeTrigger.classList.remove('open');
-        
+  
         // Запускаем поиск
         performSearch();
       };
     });
-    
-    // Закрытие при клике вне
-    document.addEventListener('click', () => {
-      typeDropdown.style.display = 'none';
-      typeTrigger.classList.remove('open');
+  }
+  
+  // ===== 2. Фильтр по категории (Посты + Люди) =====
+  const categoryTrigger = document.getElementById('categoryFilterTrigger');
+  const categoryDropdown = document.getElementById('categoryFilterDropdown');
+  const categoryFilterInput = document.getElementById('searchCategoryFilter');
+  
+  if (categoryTrigger && categoryDropdown) {
+    categoryTrigger.onclick = (e) => {
+      e.stopPropagation();
+      const isOpen = categoryDropdown.style.display === 'block';
+      // Закрываем другой дропдаун
+      if (typeDropdown) typeDropdown.style.display = 'none';
+      if (typeTrigger) typeTrigger.classList.remove('open');
+      // Открываем/закрываем текущий
+      categoryDropdown.style.display = isOpen ? 'none' : 'block';
+      categoryTrigger.classList.toggle('open', !isOpen);
+    };
+  
+    document.querySelectorAll('#categoryFilterDropdown .custom-select-option').forEach(opt => {
+      opt.onclick = (e) => {
+        e.stopPropagation();
+        const value = opt.dataset.value;
+        const label = opt.querySelector('span').textContent;
+        const svgClone = opt.querySelector('svg').cloneNode(true);
+  
+        // Обновляем триггер
+        categoryTrigger.innerHTML = '';
+        categoryTrigger.appendChild(svgClone);
+        categoryTrigger.appendChild(document.createTextNode(' ' + label));
+        // Добавляем стрелку обратно
+        const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        arrow.setAttribute('width', '12');
+        arrow.setAttribute('height', '12');
+        arrow.setAttribute('viewBox', '0 0 24 24');
+        arrow.setAttribute('fill', 'none');
+        arrow.setAttribute('stroke', 'currentColor');
+        arrow.setAttribute('stroke-width', '2');
+        const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        polyline.setAttribute('points', '6 9 12 15 18 9');
+        arrow.appendChild(polyline);
+        categoryTrigger.appendChild(arrow);
+  
+        // Обновляем значение
+        categoryFilterInput.value = value;
+  
+        // Закрываем дропдаун
+        categoryDropdown.style.display = 'none';
+        categoryTrigger.classList.remove('open');
+  
+        // Запускаем поиск
+        performSearch();
+      };
     });
   }
+  
+  // ===== Глобальное закрытие при клике вне =====
+  document.addEventListener('click', (e) => {
+    const typeContainer = document.getElementById('typeFilterSelect');
+    const categoryContainer = document.getElementById('categoryFilterSelect');
+    
+    if (typeContainer && !typeContainer.contains(e.target)) {
+      if (typeDropdown) typeDropdown.style.display = 'none';
+      if (typeTrigger) typeTrigger.classList.remove('open');
+    }
+    
+    if (categoryContainer && !categoryContainer.contains(e.target)) {
+      if (categoryDropdown) categoryDropdown.style.display = 'none';
+      if (categoryTrigger) categoryTrigger.classList.remove('open');
+    }
+  });
   
   // ========== ГАМБУРГЕР МЕНЮ ==========
   const hamburger = document.getElementById('hamburgerBtn');

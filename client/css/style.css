@@ -1809,3 +1809,12 @@ textarea {
 .custom-select-option.selected svg {
   stroke: white;
 }
+
+.reset-filter.active {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.reset-filter.active svg {
+  stroke: var(--accent);
+}
