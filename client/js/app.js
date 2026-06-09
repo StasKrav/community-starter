@@ -126,6 +126,26 @@ const API = {
     const params = new URLSearchParams({ q: query, ...filters });
     return this.request(`/users/search/query?${params.toString()}`);
   },
+
+  // В объект API
+  getDialogs() {
+    return this.request('/messages/dialogs');
+  },
+  
+  getMessages(userId) {
+    return this.request(`/messages/${userId}`);
+  },
+  
+  sendMessage(toUserId, content) {
+    return this.request('/messages', {
+      method: 'POST',
+      body: JSON.stringify({ to_user_id: toUserId, content })
+    });
+  },
+  
+  getUnreadCount() {
+    return this.request('/messages/unread/count');
+  },
 };
 
 function formatDate(timestamp) {
@@ -270,6 +290,12 @@ function renderMainApp(container) {
           ${getCommunityLogo(true)}
           <span>${COMMUNITY_CONFIG.name}</span>
         </div>
+        <button class="messages-btn" id="messagesBtn">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span class="messages-badge" id="unreadBadge" style="display: none;">0</span>
+        </button>
         <button class="hamburger" id="hamburgerBtn">
           ${menuIconHTML}
         </button>
@@ -630,7 +656,15 @@ function renderFeed() {
   `).join('');
   
   document.querySelectorAll('.post-author').forEach(el => {
-    el.onclick = () => viewProfile(el.dataset.userId);
+    el.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const userId = el.dataset.userId;
+      if (userId) {
+        console.log('👤 Клик по автору, userId:', userId);
+        viewProfile(userId);
+      }
+    };
   });
   
   document.querySelectorAll('.like-btn').forEach(btn => {
@@ -680,6 +714,28 @@ function renderFeed() {
 
   initAudioPlayers();
 }
+
+async function updateUnreadCount() {
+  try {
+    const result = await API.getUnreadCount();
+    const badge = document.getElementById('unreadBadge');
+    if (badge) {
+      if (result.unread > 0) {
+        badge.textContent = result.unread > 99 ? '99+' : result.unread;
+        badge.style.display = 'inline-block';
+      } else {
+        badge.style.display = 'none';
+      }
+    }
+  } catch (error) {
+    console.error('Ошибка загрузки непрочитанных:', error);
+  }
+}
+
+// Запускать каждые 30 секунд
+setInterval(() => {
+  if (currentUser) updateUnreadCount();
+}, 30000);
 
 function initAudioPlayers() {
   document.querySelectorAll('.audio-player').forEach(player => {
@@ -852,6 +908,259 @@ function renderMedia(post) {
   }
   return '';
 }
+
+
+let currentChatUserId = null;
+let messagesPolling = null;
+
+async function showChatModal(userId, userName) {
+  currentChatUserId = userId;
+  
+  // Останавливаем предыдущий polling
+  if (messagesPolling) clearInterval(messagesPolling);
+  
+  const modal = document.createElement('div');
+  modal.className = 'modal';
+  modal.id = 'chatModal';
+  modal.style.display = 'flex';
+  modal.innerHTML = `
+    <div class="modal-card chat-modal-card">
+      <div class="modal-header">
+        <h3>Чат с ${escapeHtml(userName)}</h3>
+        <button class="modal-close-btn" id="closeChatBtn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="chatMessages" class="chat-messages"></div>
+      <div class="chat-input-area">
+        <textarea id="chatMessageInput" rows="2" placeholder="Введите сообщение..."></textarea>
+        <button id="sendMessageBtn" class="btn-primary">Отправить</button>
+      </div>
+    </div>
+  `;
+  
+  document.body.appendChild(modal);
+  
+  // Загружаем сообщения
+  await loadMessages();
+  
+  // Скроллим вниз
+  const messagesContainer = document.getElementById('chatMessages');
+  if (messagesContainer) {
+    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+  }
+  
+  // Polling для новых сообщений (каждые 3 секунды)
+  messagesPolling = setInterval(() => {
+    if (currentChatUserId) loadMessages(false);
+  }, 3000);
+  
+  // Отправка сообщения
+  document.getElementById('sendMessageBtn').onclick = sendMessage;
+  document.getElementById('closeChatBtn').onclick = () => {
+    if (messagesPolling) clearInterval(messagesPolling);
+    modal.remove();
+    currentChatUserId = null;
+  };
+
+  
+  // Enter + Ctrl для отправки
+  const textarea = document.getElementById('chatMessageInput');
+  textarea.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.ctrlKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+}
+
+async function showDialogsModal() {
+  try {
+    const dialogs = await API.getDialogs();
+    
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+    modal.id = 'dialogsModal';
+    modal.style.display = 'flex';
+    modal.innerHTML = `
+      <div class="modal-card" style="max-width: 450px; width: 90%;">
+        <div class="modal-header">
+          <h3>Сообщения</h3>
+          <button class="modal-close-btn" id="closeDialogsBtn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+        
+        <button class="new-chat-btn" id="newChatBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          Новое сообщение
+        </button>
+        
+        <div id="newChatPanel" style="display: none;">
+          <input type="text" id="searchUserInput" class="search-user-input" placeholder="Поиск по имени...">
+          <div id="searchUserResults" class="search-user-results"></div>
+        </div>
+        
+        <div class="dialogs-list" id="dialogsList">
+          ${dialogs.length === 0 ? '<div style="padding: 20px; text-align: center; color: var(--text-secondary);">У вас пока нет диалогов</div>' : ''}
+          ${dialogs.map(dialog => `
+            <div class="dialog-item" data-user-id="${dialog.other_user_id}" data-user-name="${escapeHtml(dialog.other_user_name)}">
+              <div class="dialog-avatar">${(dialog.other_user_name || 'U')[0]}</div>
+              <div class="dialog-info">
+                <div class="dialog-name">
+                  ${escapeHtml(dialog.other_user_name)}
+                  ${dialog.unread_count > 0 ? `<span class="dialog-unread">${dialog.unread_count}</span>` : ''}
+                </div>
+                <div class="dialog-last-message">${escapeHtml(dialog.last_message?.substring(0, 50) || 'Нет сообщений')}</div>
+              </div>
+              <div class="dialog-time">${dialog.last_message_time ? formatDate(dialog.last_message_time) : ''}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    
+    document.body.appendChild(modal);
+    
+    // Закрытие модалки
+    document.getElementById('closeDialogsBtn').onclick = () => modal.remove();
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.remove();
+    });
+    
+    // Клик по диалогу
+    document.querySelectorAll('.dialog-item').forEach(item => {
+      item.onclick = () => {
+        const userId = item.dataset.userId;
+        const userName = item.dataset.userName;
+        modal.remove();
+        showChatModal(userId, userName);
+      };
+    });
+    
+    // Новая переписка
+    const newChatBtn = document.getElementById('newChatBtn');
+    const newChatPanel = document.getElementById('newChatPanel');
+    const searchInput = document.getElementById('searchUserInput');
+    
+    newChatBtn.onclick = () => {
+      const isVisible = newChatPanel.style.display === 'block';
+      newChatPanel.style.display = isVisible ? 'none' : 'block';
+      if (!isVisible && searchInput) {
+        searchInput.focus();
+      }
+    };
+    
+    // Поиск пользователей для нового чата
+    if (searchInput) {
+      searchInput.oninput = async (e) => {
+        const query = e.target.value.trim();
+        const resultsDiv = document.getElementById('searchUserResults');
+        
+        if (query.length < 2) {
+          resultsDiv.innerHTML = '';
+          return;
+        }
+        
+        try {
+          const users = await API.searchUsers(query);
+          const filtered = users.filter(u => u.id !== currentUser.id);
+          
+          if (filtered.length === 0) {
+            resultsDiv.innerHTML = '<div style="padding: 12px; text-align: center; color: var(--text-secondary);">Пользователи не найдены</div>';
+            return;
+          }
+          
+          resultsDiv.innerHTML = filtered.map(user => `
+            <div class="search-user-item" data-user-id="${user.id}" data-user-name="${escapeHtml(user.name)}">
+              <strong>${escapeHtml(user.name)}</strong>
+              ${user.instruments ? `<span style="font-size: 12px; color: var(--text-secondary);"> · ${escapeHtml(user.instruments)}</span>` : ''}
+              ${user.city ? `<span style="font-size: 12px; color: var(--text-secondary);"> · ${escapeHtml(user.city)}</span>` : ''}
+            </div>
+          `).join('');
+          
+          document.querySelectorAll('.search-user-item').forEach(item => {
+            item.onclick = () => {
+              const userId = item.dataset.userId;
+              const userName = item.dataset.userName;
+              modal.remove();
+              showChatModal(userId, userName);
+            };
+          });
+        } catch (error) {
+          console.error('Ошибка поиска:', error);
+        }
+      };
+    }
+    
+  } catch (error) {
+    console.error('Ошибка загрузки диалогов:', error);
+    showNotification('Ошибка загрузки диалогов', 'error');
+  }
+}
+
+async function loadMessages(showLoading = true) {
+  if (!currentChatUserId) return;
+  
+  const container = document.getElementById('chatMessages');
+  if (!container) return;
+  
+  if (showLoading) {
+    container.innerHTML = '<div class="chat-loading">Загрузка...</div>';
+  }
+  
+  try {
+    const messages = await API.getMessages(currentChatUserId);
+    
+    container.innerHTML = messages.map(msg => `
+      <div class="chat-message ${msg.from_user_id === currentUser.id ? 'outgoing' : 'incoming'}">
+        <div class="chat-message-content">${escapeHtml(msg.content)}</div>
+        <div class="chat-message-time">${formatDate(msg.created_at)}</div>
+      </div>
+    `).join('');
+    
+    // Скролл вниз
+    container.scrollTop = container.scrollHeight;
+  } catch (error) {
+    if (showLoading) {
+      container.innerHTML = '<div class="chat-error">Ошибка загрузки сообщений</div>';
+    }
+  }
+}
+
+async function sendMessage() {
+  const input = document.getElementById('chatMessageInput');
+  const content = input.value.trim();
+  
+  if (!content) return;
+  if (!currentChatUserId) return;
+  
+  input.value = '';
+  input.disabled = true;
+  
+  try {
+    await API.sendMessage(currentChatUserId, content);
+    await loadMessages(false);
+    updateUnreadCount();
+  } catch (error) {
+    alert(error.message);
+    input.value = content;
+  } finally {
+    input.disabled = false;
+    input.focus();
+  }
+}
+
+
 
 let profileActiveTab = 'info';
 
@@ -1247,7 +1556,15 @@ function renderSearchResults(posts, users, categoryFilter) {
   // Для "Только люди"
   if (categoryFilter === 'users') {
     if (users.length === 0) {
-      resultsDiv.innerHTML = '<div class="empty-state">👤 Пользователей не найдено</div>';
+      resultsDiv.innerHTML = `<div class="empty-state">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+          <circle cx="12" cy="7" r="4"/>
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+          <circle cx="17" cy="6" r="3"/>
+        </svg>
+        <p>Пользователей не найдено</p>
+      </div>`;
       return;
     }
     
@@ -1405,15 +1722,44 @@ function getPostTypeLabel(type) {
 }
 
 async function viewProfile(userId) {
+  console.log('🔍 viewProfile вызван, userId:', userId);
+  
+  // Если userId не передан или равен текущему пользователю — показываем свой профиль
+  if (!userId) {
+    console.log('❌ userId не передан, показываем свой профиль');
+    setActiveScreen('profile');
+    renderProfileScreen();
+    return;
+  }
+  
+  if (userId === currentUser?.id) {
+    console.log('👤 Это свой профиль');
+    setActiveScreen('profile');
+    renderProfileScreen();
+    return;
+  }
+  
   try {
+    console.log('📡 Загружаем данные пользователя:', userId);
     const user = await API.getUser(userId);
+    console.log('✅ Пользователь загружен:', user.name);
+    
     const container = document.getElementById('profileScreen');
-    if (!container) return;
+    if (!container) {
+      console.error('❌ Контейнер profileScreen не найден');
+      return;
+    }
     
     container.innerHTML = `
-      <div style="margin-bottom: 16px;">
+      <div style="margin-bottom: 0; margin-top: 0px;">
         <button id="backFromProfileBtn" class="back-btn"><i class="fa-solid fa-arrow-left"></i> Назад</button>
       </div>
+      <button class="profile-message-btn" id="messageUserBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        Написать сообщение
+      </button>
       <div class="profile-header-card">
         <div class="profile-avatar">${user.name.charAt(0)}</div>
         <div class="profile-name">${escapeHtml(user.name)}</div>
@@ -1425,10 +1771,20 @@ async function viewProfile(userId) {
     `;
     
     document.getElementById('backFromProfileBtn').onclick = () => {
+      console.log('⬅️ Назад к своему профилю');
       setActiveScreen('profile');
       renderProfileScreen();
     };
     
+    const messageBtn = document.getElementById('messageUserBtn');
+    if (messageBtn) {
+      messageBtn.onclick = () => {
+        console.log('💬 Открыть чат с:', user.name);
+        showChatModal(user.id, user.name);
+      };
+    }
+    
+    // Загружаем посты пользователя
     const userPosts = await API.getUserPosts(userId);
     const postsContainer = document.getElementById('userPostsList');
     if (userPosts.length === 0) {
@@ -1449,8 +1805,14 @@ async function viewProfile(userId) {
         </div>
       `).join('');
     }
+    
+    // 🔥 ПЕРЕКЛЮЧАЕМ ЭКРАН НА ПРОФИЛЬ
+    console.log('🔄 Переключаем экран на profile');
+    setActiveScreen('profile');
+    
   } catch (error) {
-    showNotification('Ошибка загрузки профиля');
+    console.error('❌ Ошибка загрузки профиля:', error);
+    showNotification('Ошибка загрузки профиля', 'error');
   }
 }
 
@@ -1909,6 +2271,24 @@ function attachEvents() {
           submitBtn.disabled = false;
         }
       };
+    }
+
+    // ========== КНОПКА СООБЩЕНИЙ (ШАПКА) ==========
+    const messagesBtn = document.getElementById('messagesBtn');
+    if (messagesBtn) {
+      // Убираем старые обработчики, если были
+      messagesBtn.replaceWith(messagesBtn.cloneNode(true));
+      const newMessagesBtn = document.getElementById('messagesBtn');
+      
+      newMessagesBtn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        console.log('🔔 Клик по кнопке сообщений');
+        showDialogsModal();
+      };
+      console.log('✅ Обработчик кнопки сообщений добавлен');
+    } else {
+      console.error('❌ Кнопка messagesBtn не найдена');
     }
   }
 
