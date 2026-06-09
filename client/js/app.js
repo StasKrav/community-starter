@@ -1040,16 +1040,8 @@ async function performSearch() {
     document.getElementById('searchResults').innerHTML = '<div class="empty-state">Введите поисковый запрос</div>';
     return;
   }
-
-  // 🎯 Выбираем вкладку в зависимости от фильтра категории
-    if (categoryFilter === 'users') {
-      searchActiveTab = 'users';
-    } else if (categoryFilter === 'posts') {
-      searchActiveTab = 'posts';
-    }
   
   const resultsDiv = document.getElementById('searchResults');
-  const tabsDiv = document.getElementById('searchTabs');
   
   resultsDiv.innerHTML = '<div class="search-loading">🔍 Поиск...</div>';
   
@@ -1058,26 +1050,17 @@ async function performSearch() {
     let users = [];
     
     if (categoryFilter === 'users') {
-      // Только пользователи
       users = await API.searchUsers(query);
     } else if (categoryFilter === 'posts') {
-      // Только посты
       posts = await API.searchPosts(query, { type: typeFilter !== 'all' ? typeFilter : null });
     } else {
-      // Всё вместе
       const result = await API.searchAll(query);
       posts = result.posts;
       users = result.users;
     }
     
-    // Показываем табы только если есть оба типа результатов
-    if (posts.length > 0 && users.length > 0 && categoryFilter === 'all') {
-      tabsDiv.style.display = 'flex';
-    } else {
-      tabsDiv.style.display = 'none';
-    }
-    
-    renderSearchResults(posts, users);
+    // 🔥 Передаём categoryFilter в renderSearchResults
+    renderSearchResults(posts, users, categoryFilter);
     
   } catch (error) {
     resultsDiv.innerHTML = '<div class="error-state">❌ Ошибка поиска</div>';
@@ -1085,69 +1068,250 @@ async function performSearch() {
   }
 }
 
-function renderSearchResults(posts, users) {
-  // Подсветка активной вкладки
-  document.querySelectorAll('.search-tab').forEach(tab => {
-    if (tab.dataset.tab === searchActiveTab) {
-      tab.classList.add('active');
-    } else {
-      tab.classList.remove('active');
-    }
-  });
+function renderSearchResults(posts, users, categoryFilter) {
   const resultsDiv = document.getElementById('searchResults');
-  const activeTab = searchActiveTab;
   
-  if (activeTab === 'posts' && posts.length === 0) {
-    resultsDiv.innerHTML = '<div class="empty-state">📭 Постов не найдено</div>';
+  if (posts.length === 0 && users.length === 0) {
+    resultsDiv.innerHTML = '<div class="empty-state">Ничего не найдено</div>';
     return;
   }
   
-  if (activeTab === 'users' && users.length === 0) {
-    resultsDiv.innerHTML = '<div class="empty-state">👤 Пользователей не найдено</div>';
+  // Для "Посты + Люди" показываем всё вместе
+  if (categoryFilter === 'all' || categoryFilter === undefined) {
+    let html = '';
+    
+    if (users.length > 0) {
+      html += `<div class="search-section">
+        <h3>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </h3>`;
+      html += users.map(user => `
+        <div class="search-result-card" data-user-id="${user.id}">
+          <div class="search-result-avatar">${(user.name || 'U')[0]}</div>
+          <div class="search-result-info">
+            <div class="search-result-title">${escapeHtml(user.name)}</div>
+            <div class="search-result-meta">
+              ${user.instruments ? `
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M9 18V5l12-2v13"/>
+                  <circle cx="6" cy="18" r="3"/>
+                  <circle cx="18" cy="16" r="3"/>
+                </svg>
+                ${escapeHtml(user.instruments)}
+              ` : ''}
+              ${user.city ? `· 
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                  <circle cx="12" cy="10" r="3"/>
+                </svg>
+                ${escapeHtml(user.city)}
+              ` : ''}
+              ${user.genres ? `· 
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M9 18V5l12-2v13"/>
+                  <circle cx="6" cy="18" r="3"/>
+                  <circle cx="18" cy="16" r="3"/>
+                </svg>
+                ${escapeHtml(user.genres)}
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `).join('');
+      html += `</div>`;
+    }
+    
+    if (posts.length > 0) {
+      html += `<div class="search-section">
+        <h3>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="2" y="4" width="20" height="16" rx="2"/>
+            <path d="M8 12h8"/>
+          </svg>
+        </h3>`;
+      html += posts.map(post => `
+        <div class="search-result-card" data-post-id="${post.id}">
+          <div class="search-result-type">${getPostTypeIcon(post.type)} ${getPostTypeLabel(post.type)}</div>
+          <div class="search-result-title">${escapeHtml(post.title || 'Без заголовка')}</div>
+          <div class="search-result-meta">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+            ${escapeHtml(post.author_name)}
+            ·
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="12" r="10"/>
+              <polyline points="12 6 12 12 16 14"/>
+            </svg>
+            ${formatDate(post.created_at)}
+            ${post.author_city ? `· 
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                <circle cx="12" cy="10" r="3"/>
+              </svg>
+              ${escapeHtml(post.author_city)}
+            ` : ''}
+          </div>
+          <div class="search-result-preview">${escapeHtml((post.content || '').substring(0, 120))}${(post.content || '').length > 120 ? '...' : ''}</div>
+          ${post.tags ? `<div class="search-result-tags">${post.tags.split(',').slice(0, 3).map(t => `<span class="tag">${escapeHtml(t.trim())}</span>`).join('')}</div>` : ''}
+        </div>
+      `).join('');
+      html += `</div>`;
+    }
+    
+    resultsDiv.innerHTML = html;
+    
+    // Обработчики кликов
+    document.querySelectorAll('[data-user-id]').forEach(card => {
+      card.onclick = () => viewProfile(card.dataset.userId);
+    });
+    
+    document.querySelectorAll('[data-post-id]').forEach(card => {
+      card.onclick = () => {
+        const postId = card.dataset.postId;
+        setActiveScreen('feed');
+        setTimeout(() => {
+          const postElement = document.querySelector(`.post-card[data-post-id="${postId}"]`);
+          if (postElement) {
+            postElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            postElement.style.animation = 'highlight 1s ease';
+            setTimeout(() => postElement.style.animation = '', 1000);
+          }
+        }, 100);
+      };
+    });
+    
     return;
   }
   
-  if (activeTab === 'posts') {
+  // Для "Только посты"
+  if (categoryFilter === 'posts') {
+    if (posts.length === 0) {
+      resultsDiv.innerHTML = '<div class="empty-state">📭 Постов не найдено</div>';
+      return;
+    }
+    
     resultsDiv.innerHTML = posts.map(post => `
       <div class="search-result-card" data-post-id="${post.id}">
         <div class="search-result-type">${getPostTypeIcon(post.type)} ${getPostTypeLabel(post.type)}</div>
         <div class="search-result-title">${escapeHtml(post.title || 'Без заголовка')}</div>
         <div class="search-result-meta">
-          👤 <span class="clickable-name" data-user-id="${post.user_id}">${escapeHtml(post.author_name)}</span>
-          · 📅 ${formatDate(post.created_at)}
-          ${post.author_city ? `· 📍 ${escapeHtml(post.author_city)}` : ''}
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          ${escapeHtml(post.author_name)}
+          ·
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="10"/>
+            <polyline points="12 6 12 12 16 14"/>
+          </svg>
+          ${formatDate(post.created_at)}
+          ${post.author_city ? `· 
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+              <circle cx="12" cy="10" r="3"/>
+            </svg>
+            ${escapeHtml(post.author_city)}
+          ` : ''}
         </div>
-        <div class="search-result-preview">${escapeHtml((post.content || '').substring(0, 120))}${(post.content || '').length > 120 ? '...' : ''}</div>
-        ${post.tags ? `<div class="search-result-tags">${post.tags.split(',').slice(0, 3).map(t => `<span class="tag">${escapeHtml(t.trim())}</span>`).join('')}</div>` : ''}
+        <div class="search-result-preview">${escapeHtml((post.content || '').substring(0, 120))}...</div>
       </div>
     `).join('');
     
-    // Клик по карточке поста
-    document.querySelectorAll('.search-result-card[data-post-id]').forEach(card => {
-      card.onclick = (e) => {
-        if (e.target.classList.contains('clickable-name')) return;
-        const postId = card.dataset.postId;
-        const post = posts.find(p => p.id === postId);
-        if (post) {
-          // Прокручиваем к посту в ленте
-          setActiveScreen('feed');
-          setTimeout(() => {
-            const postElement = document.querySelector(`.post-card[data-post-id="${postId}"]`);
-            if (postElement) {
-              postElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              postElement.style.animation = 'highlight 1s ease';
-              setTimeout(() => {
-                postElement.style.animation = '';
-              }, 1000);
-            }
-          }, 100);
-        }
+    document.querySelectorAll('.clickable-name').forEach(el => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        viewProfile(el.dataset.userId);
       };
     });
     
-  } else {
-    // Результаты пользователей
+    document.querySelectorAll('[data-post-id]').forEach(card => {
+      card.onclick = () => {
+        const postId = card.dataset.postId;
+        setActiveScreen('feed');
+        setTimeout(() => {
+          document.querySelector(`.post-card[data-post-id="${postId}"]`)?.scrollIntoView({ behavior: 'smooth' });
+        }, 100);
+      };
+    });
+    return;
+  }
+  
+  // Для "Только люди"
+  if (categoryFilter === 'users') {
+    if (users.length === 0) {
+      resultsDiv.innerHTML = '<div class="empty-state">👤 Пользователей не найдено</div>';
+      return;
+    }
+    
     resultsDiv.innerHTML = users.map(user => `
+      <div class="search-result-card" data-user-id="${user.id}">
+        <div class="search-result-avatar">${(user.name || 'U')[0]}</div>
+        <div class="search-result-info">
+          <div class="search-result-title">${escapeHtml(user.name)}</div>
+          <div class="search-result-meta">
+            ${user.instruments ? `
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M9 18V5l12-2v13"/>
+                <circle cx="6" cy="18" r="3"/>
+                <circle cx="18" cy="16" r="3"/>
+              </svg>
+              ${escapeHtml(user.instruments)}
+            ` : ''}
+            ${user.city ? `· 
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                <circle cx="12" cy="10" r="3"/>
+              </svg>
+              ${escapeHtml(user.city)}
+            ` : ''}
+            ${user.genres ? `· 
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M9 18V5l12-2v13"/>
+                <circle cx="6" cy="18" r="3"/>
+                <circle cx="18" cy="16" r="3"/>
+              </svg>
+              ${escapeHtml(user.genres)}
+            ` : ''}
+          </div>
+        </div>
+      </div>
+    `).join('');
+    
+    document.querySelectorAll('[data-user-id]').forEach(card => {
+      card.onclick = () => viewProfile(card.dataset.userId);
+    });
+    return;
+  }
+}
+
+function renderSearchResultsCombined(posts, users) {
+  const resultsDiv = document.getElementById('searchResults');
+  
+  if (posts.length === 0 && users.length === 0) {
+    resultsDiv.innerHTML = '<div class="empty-state">Ничего не найдено</div>';
+    return;
+  }
+  
+  let html = '';
+  
+  if (users.length > 0) {
+    html += `<div class="search-section">
+      <h3>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+          <circle cx="12" cy="7" r="4"/>
+        </svg>
+        Пользователи (${users.length})
+      </h3>`;
+    html += users.map(user => `
       <div class="search-result-card" data-user-id="${user.id}">
         <div class="search-result-avatar">${(user.name || 'U')[0]}</div>
         <div class="search-result-info">
@@ -1155,25 +1319,70 @@ function renderSearchResults(posts, users) {
           <div class="search-result-meta">
             ${user.instruments ? `🎸 ${escapeHtml(user.instruments)}` : ''}
             ${user.city ? `· 📍 ${escapeHtml(user.city)}` : ''}
-            ${user.genres ? `· 🎵 ${escapeHtml(user.genres)}` : ''}
           </div>
         </div>
       </div>
     `).join('');
-    
-    document.querySelectorAll('.search-result-card[data-user-id]').forEach(card => {
-      card.onclick = () => viewProfile(card.dataset.userId);
-    });
+    html += `</div>`;
   }
   
-  // Кликабельные имена
-  document.querySelectorAll('.clickable-name').forEach(el => {
-    el.onclick = (e) => {
-      e.stopPropagation();
-      viewProfile(el.dataset.userId);
+  if (posts.length > 0) {
+    html += `<div class="search-section">
+      <h3>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="2" y="4" width="20" height="16" rx="2"/>
+          <path d="M8 12h8"/>
+        </svg>
+        Посты (${posts.length})
+      </h3>`;
+    html += posts.map(post => `
+      <div class="search-result-card" data-post-id="${post.id}">
+        <div class="search-result-type">${getPostTypeIcon(post.type)} ${getPostTypeLabel(post.type)}</div>
+        <div class="search-result-title">${escapeHtml(post.title || 'Без заголовка')}</div>
+        <div class="search-result-meta">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          ${escapeHtml(post.author_name)}
+          ·
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="10"/>
+            <polyline points="12 6 12 12 16 14"/>
+          </svg>
+          ${formatDate(post.created_at)}
+          ${post.author_city ? `· 
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+              <circle cx="12" cy="10" r="3"/>
+            </svg>
+            ${escapeHtml(post.author_city)}
+          ` : ''}
+        </div>
+        <div class="search-result-preview">${escapeHtml((post.content || '').substring(0, 120))}...</div>
+      </div>
+    `).join('');
+    html += `</div>`;
+  }
+  
+  resultsDiv.innerHTML = html;
+  
+  // Обработчики кликов
+  document.querySelectorAll('[data-user-id]').forEach(card => {
+    card.onclick = () => viewProfile(card.dataset.userId);
+  });
+  
+  document.querySelectorAll('[data-post-id]').forEach(card => {
+    card.onclick = () => {
+      const postId = card.dataset.postId;
+      setActiveScreen('feed');
+      setTimeout(() => {
+        document.querySelector(`.post-card[data-post-id="${postId}"]`)?.scrollIntoView({ behavior: 'smooth' });
+      }, 100);
     };
   });
 }
+
 
 function getPostTypeIcon(type) {
   const icons = {
