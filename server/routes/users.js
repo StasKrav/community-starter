@@ -36,15 +36,28 @@ router.put('/me', authMiddleware, (req, res) => {
 // Поиск пользователей
 router.get('/search/query', (req, res) => {
   const { q } = req.query;
-  if (!q) return res.json([]);
   
+  if (!q || q.trim() === '') {
+    return res.json([]);
+  }
+
+  const searchTerm = `%${q.trim()}%`;
+
   db.all(
-    `SELECT id, name, avatar, instruments, city, genres FROM users
-     WHERE name LIKE ? OR instruments LIKE ? OR city LIKE ?
-     LIMIT 20`,
-    [`%${q}%`, `%${q}%`, `%${q}%`],
+    `SELECT id, name, instruments, city, genres, avatar, rating 
+     FROM users 
+     WHERE name LIKE ? COLLATE NOCASE
+        OR instruments LIKE ? COLLATE NOCASE
+        OR city LIKE ? COLLATE NOCASE
+        OR genres LIKE ? COLLATE NOCASE
+     LIMIT 30`,
+    [searchTerm, searchTerm, searchTerm, searchTerm],
     (err, users) => {
-      if (err) return res.status(500).json({ error: err.message });
+      if (err) {
+        console.error('❌ Ошибка поиска:', err.message);
+        return res.status(500).json({ error: err.message });
+      }
+      console.log(`🔍 Поиск: "${q}" → найдено ${users.length} пользователей`);
       res.json(users);
     }
   );

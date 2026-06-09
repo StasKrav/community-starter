@@ -1040,6 +1040,13 @@ async function performSearch() {
     document.getElementById('searchResults').innerHTML = '<div class="empty-state">Введите поисковый запрос</div>';
     return;
   }
+
+  // 🎯 Выбираем вкладку в зависимости от фильтра категории
+    if (categoryFilter === 'users') {
+      searchActiveTab = 'users';
+    } else if (categoryFilter === 'posts') {
+      searchActiveTab = 'posts';
+    }
   
   const resultsDiv = document.getElementById('searchResults');
   const tabsDiv = document.getElementById('searchTabs');
@@ -1079,6 +1086,14 @@ async function performSearch() {
 }
 
 function renderSearchResults(posts, users) {
+  // Подсветка активной вкладки
+  document.querySelectorAll('.search-tab').forEach(tab => {
+    if (tab.dataset.tab === searchActiveTab) {
+      tab.classList.add('active');
+    } else {
+      tab.classList.remove('active');
+    }
+  });
   const resultsDiv = document.getElementById('searchResults');
   const activeTab = searchActiveTab;
   
