@@ -4,7 +4,8 @@ let posts = [];
 let currentFeedFilter = null;
 let searchActiveTab = 'posts';
 let currentPostId = null;
-
+let previousScreen = 'feed';
+let lastViewedUserId = null;
 
 // Функция для безопасного декодирования строк с кириллицей
 function safeDecodeURI(str) {
@@ -1194,6 +1195,9 @@ async function renderProfileScreen() {
   
   document.getElementById('editProfileBtn').onclick = showEditProfileModal;
   await renderProfileTabContent();
+
+  previousScreen = 'feed';
+  lastViewedUserId = null;
 }
 
 async function renderProfileTabContent() {
@@ -1722,37 +1726,26 @@ function getPostTypeLabel(type) {
 }
 
 async function viewProfile(userId) {
-  console.log('🔍 viewProfile вызван, userId:', userId);
+  // Запоминаем ID просматриваемого пользователя
+  lastViewedUserId = userId;
   
-  // Если userId не передан или равен текущему пользователю — показываем свой профиль
-  if (!userId) {
-    console.log('❌ userId не передан, показываем свой профиль');
-    setActiveScreen('profile');
-    renderProfileScreen();
-    return;
+  // Запоминаем, откуда пришли (если не из профиля)
+  const currentScreen = document.querySelector('.screen.active')?.id?.replace('Screen', '');
+  if (currentScreen !== 'profile') {
+    previousScreen = currentScreen || 'feed';
   }
-  
-  if (userId === currentUser?.id) {
-    console.log('👤 Это свой профиль');
-    setActiveScreen('profile');
-    renderProfileScreen();
-    return;
-  }
+  console.log('👤 Открыт профиль из:', previousScreen);
   
   try {
-    console.log('📡 Загружаем данные пользователя:', userId);
     const user = await API.getUser(userId);
-    console.log('✅ Пользователь загружен:', user.name);
-    
     const container = document.getElementById('profileScreen');
-    if (!container) {
-      console.error('❌ Контейнер profileScreen не найден');
-      return;
-    }
+    if (!container) return;
     
     container.innerHTML = `
-      <div style="margin-bottom: 0; margin-top: 0px;">
-        <button id="backFromProfileBtn" class="back-btn"><i class="fa-solid fa-arrow-left"></i> Назад</button>
+      <div style="margin-bottom: 16px;">
+        <button id="backFromProfileBtn" class="back-btn">
+          <i class="fa-solid fa-arrow-left"></i> Назад
+        </button>
       </div>
       <button class="profile-message-btn" id="messageUserBtn">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -1770,18 +1763,23 @@ async function viewProfile(userId) {
       <div id="userPostsList" class="feed-list"></div>
     `;
     
+    // 🎯 КНОПКА "НАЗАД" — возвращаемся туда, откуда пришли
     document.getElementById('backFromProfileBtn').onclick = () => {
-      console.log('⬅️ Назад к своему профилю');
-      setActiveScreen('profile');
-      renderProfileScreen();
+      console.log('⬅️ Возвращаемся на:', previousScreen);
+      if (previousScreen === 'profile') {
+        // Если пришли из своего профиля — показываем свой профиль
+        renderProfileScreen();
+        setActiveScreen('profile');
+      } else {
+        // Иначе возвращаемся на предыдущий экран (лента, поиск)
+        setActiveScreen(previousScreen);
+      }
     };
     
+    // Кнопка "Написать сообщение"
     const messageBtn = document.getElementById('messageUserBtn');
     if (messageBtn) {
-      messageBtn.onclick = () => {
-        console.log('💬 Открыть чат с:', user.name);
-        showChatModal(user.id, user.name);
-      };
+      messageBtn.onclick = () => showChatModal(user.id, user.name);
     }
     
     // Загружаем посты пользователя
@@ -1806,17 +1804,23 @@ async function viewProfile(userId) {
       `).join('');
     }
     
-    // 🔥 ПЕРЕКЛЮЧАЕМ ЭКРАН НА ПРОФИЛЬ
-    console.log('🔄 Переключаем экран на profile');
+    // Переключаемся на экран профиля
     setActiveScreen('profile');
     
   } catch (error) {
-    console.error('❌ Ошибка загрузки профиля:', error);
+    console.error('Ошибка загрузки профиля:', error);
     showNotification('Ошибка загрузки профиля', 'error');
   }
 }
 
 function setActiveScreen(screenId) {
+  // Запоминаем предыдущий экран (если это не поиск, который сам себя вызывает)
+  const currentScreen = document.querySelector('.screen.active')?.id?.replace('Screen', '');
+  if (currentScreen && currentScreen !== screenId) {
+    previousScreen = currentScreen;
+    console.log('📱 Запомнили предыдущий экран:', previousScreen);
+  }
+  
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   const target = document.getElementById(`${screenId}Screen`);
   if (target) target.classList.add('active');
