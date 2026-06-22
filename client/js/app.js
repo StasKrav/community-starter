@@ -6,7 +6,28 @@ let searchActiveTab = 'posts';
 let currentPostId = null;
 let previousScreen = 'feed';
 let lastViewedUserId = null;
+// Тема оформления
+// Тема оформления
+let currentTheme = localStorage.getItem('theme') || 'light';
 
+// Применение темы
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('theme', theme);
+  currentTheme = theme;
+  
+  const themeStatus = document.getElementById('themeStatus');
+  if (themeStatus) {
+    themeStatus.textContent = theme === 'dark' ? 'Тёмная' : 'Светлая';
+  }
+}
+
+// Переключение темы
+function toggleTheme() {
+  const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+  applyTheme(newTheme);
+  showNotification(newTheme === 'dark' ? '🌙 Тёмная тема включена' : '☀️ Светлая тема включена', 'info');
+}
 // Функция для безопасного декодирования строк с кириллицей
 function safeDecodeURI(str) {
   if (!str) return '';
@@ -524,6 +545,22 @@ function renderMainApp(container) {
           </svg>
           <span>Уведомления</span>
         </div>
+
+        <!-- 🎨 ПЕРЕКЛЮЧАТЕЛЬ ТЕМЫ -->
+          <div class="menu-item" id="themeMenuItem">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="12" r="5"/>
+              <line x1="12" y1="1" x2="12" y2="3"/>
+              <line x1="12" y1="21" x2="12" y2="23"/>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+              <line x1="1" y1="12" x2="3" y2="12"/>
+              <line x1="21" y1="12" x2="23" y2="12"/>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+            </svg>
+            <span>Тема: <span id="themeStatus">Светлая</span></span>
+          </div>
         
         <div style="margin: 16px 0; border-top: 1px solid var(--border-light);"></div>
         
@@ -2023,7 +2060,8 @@ function attachEvents() {
       showCommentsModal(postId);
     }
   });
-  
+
+   
   // ========== МОДАЛЬНОЕ ОКНО СОЗДАНИЯ ПОСТА ==========
   const fab = document.getElementById('fabBtn');
   const modal = document.getElementById('createPostModal');
@@ -2473,6 +2511,24 @@ function attachEvents() {
       }
     };
   });
+
+  // Переключатель темы в меню
+  const themeMenuItem = document.getElementById('themeMenuItem');
+  if (themeMenuItem) {
+    themeMenuItem.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleTheme();
+      // Закрываем меню после переключения
+      const sideMenu = document.getElementById('sideMenu');
+      const overlay = document.getElementById('menuOverlay');
+      if (sideMenu) sideMenu.classList.remove('open');
+      if (overlay) overlay.style.display = 'none';
+    };
+    console.log('✅ Обработчик темы добавлен');
+  } else {
+    console.error('❌ Элемент themeMenuItem не найден');
+  }
 }
 
 async function showCommentsModal(postId) {
@@ -2576,6 +2632,9 @@ function resetPostForm() {
 }
 
 async function start() {
+  // Применяем сохранённую тему ПЕРВЫМ делом
+  applyTheme(localStorage.getItem('theme') || 'light');
+  
   const savedToken = localStorage.getItem('token');
   const savedUser = localStorage.getItem('user');
   

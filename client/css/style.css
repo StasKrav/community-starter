@@ -1,14 +1,29 @@
-:root {
-  /* Нейтральная базовая тема (для разработки) */
+/* Светлая тема (по умолчанию) */
+:root,
+[data-theme="light"] {
   --bg-body: #f5f7fa;
   --card-bg: #ffffff;
-  --accent: #5a67d8;        /* Спокойный сине-фиолетовый */
+  --accent: #5a67d8;
   --accent-dark: #4c51bf;
   --accent-light: #9f7aea;
   --text-primary: #2d3748;
   --text-secondary: #718096;
   --border-light: #e2e8f0;
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.04);
+  --radius-card: 20px;
+}
+
+/* Тёмная тема (холодные акценты — для разработки) */
+[data-theme="dark"] {
+  --bg-body: #0d1117;          /* Тёмно-синий (как GitHub dark) */
+  --card-bg: #161b22;          /* Карточки чуть светлее */
+  --accent: #58a6ff;           /* Холодный синий (акцент) */
+  --accent-dark: #3f8eff;
+  --accent-light: #79b8ff;
+  --text-primary: #f0f6fc;
+  --text-secondary: #8b949e;
+  --border-light: #21262d;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
   --radius-card: 20px;
 }
 
@@ -37,7 +52,7 @@ body {
 .app-header {
   position: sticky;
   top: 0;
-  background: var(--bg-body);
+  background: var(--card-bg);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-light);
   padding: 12px 20px;
@@ -220,11 +235,18 @@ body {
 }
 
 .tag {
-  background: #f4ede6;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
   padding: 4px 12px;
   border-radius: 20px;
   font-size: 11px;
-  color: var(--text-secondary);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  transition: all 0.2s ease;
+}
+
+.tag:hover {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  transform: translateY(-1px);
 }
 
 .post-actions {
@@ -257,7 +279,7 @@ body {
   transform: translateX(-50%);
   width: 100%;
   max-width: 600px;
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--card-bg);
   backdrop-filter: blur(20px);
   display: flex;
   justify-content: space-around;
@@ -359,7 +381,8 @@ input, textarea, select {
   border-radius: 16px;
   font-family: inherit;
   font-size: 14px;
-  background: white;
+  background: var(--bg-body);
+  color: var(--text-primary);
 }
 
 textarea {
@@ -383,6 +406,13 @@ textarea {
   flex: 1;
 }
 
+.btn-primary:hover {
+  filter: brightness(0.9);
+  box-shadow: 0 4px 12px rgba(90, 103, 216, 0.3);
+  color: var(--bg-body);
+}
+
+
 .btn-secondary {
   background: transparent;
   border: 1px solid var(--border-light);
@@ -390,6 +420,14 @@ textarea {
   border-radius: 40px;
   cursor: pointer;
   flex: 1;
+  color: var(--text-primary);  /* ← добавляем цвет текста */
+  transition: all 0.2s ease;
+}
+
+.btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.05);
+  /* border-color: var(--accent); */
+  color: var(--accent);
 }
 
 .auth-screen {
@@ -520,7 +558,7 @@ textarea {
   font-size: 14px;
   color: var(--text-secondary);
   padding: 16px;
-  background: #f4ede6;
+  background: var(--bg-body);
   border-radius: 16px;
 }
 
@@ -532,6 +570,19 @@ textarea {
   margin-top: 16px;
   cursor: pointer;
   font-size: 14px;
+  color: var(--text-primary);
+  transition: all 0.2s ease;
+}
+
+.profile-edit-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+  transform: translateY(-2px);
+}
+
+.profile-edit-btn:active {
+  transform: translateY(0);
 }
 
 .profile-tabs {
@@ -631,7 +682,7 @@ textarea {
 }
 
 .invite-code-block {
-  background: #e8f0ea;
+  background: var(--bg-body);
   padding: 12px;
   border-radius: 16px;
   margin-top: 16px;
@@ -2079,3 +2130,26 @@ textarea {
   padding: 20px;
 }
 
+/* Кнопка переключения темы */
+.theme-toggle {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+  transition: all 0.2s ease;
+  margin-right: 4px;
+}
+
+.theme-toggle:hover {
+  background: rgba(0, 0, 0, 0.05);
+  transform: scale(1.05);
+}
+
+.theme-toggle:active {
+  transform: scale(0.95);
+}
